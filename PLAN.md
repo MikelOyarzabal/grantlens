@@ -1,0 +1,457 @@
+# GrantLens: plan de proyecto para Claude Code
+
+> **Cómo usar este archivo.** Guárdalo en la raíz del repositorio como `PLAN.md` (o como `CLAUDE.md` si quieres que Claude Code lo lea automáticamente en cada sesión). Después pídele a Claude Code:
+> *"Lee PLAN.md y haz la tarea 0.1. Cuando acabes cada tarea, apúntala en la sección Progreso."*
+>
+> Trabaja **una fase cada vez** y revisa el resultado antes de pasar a la siguiente.
+
+---
+
+## 1. Contexto
+
+**GrantLens** es una aplicación web para descubrir ayudas, becas y subvenciones públicas españolas. El usuario describe su situación en lenguaje natural ("soy estudiante de máster en Bilbao y quiero irme de Erasmus") y recibe las convocatorias más relevantes. Cada una viene con un resumen en lenguaje claro generado por un LLM.
+
+- **Contexto académico:** proyecto individual de la asignatura DASW (Universidad de Deusto). Profesor: Diego (dipina@deusto.es).
+- **Entrega final:** **15 de diciembre de 2026** (confirmar si es martes 15 o miércoles 16; ver sección 9). Es un prototipo funcional, no un producto en producción.
+- **Diseño ya aprobado** en la primera entrega (presentación `GrantLens_First_Submission_v2.pptx`). **No cambies la arquitectura sin preguntarme antes.**
+
+### Requisitos obligatorios de la asignatura (no negociables)
+
+- [ ] Arquitectura de microservicios.
+- [ ] Al menos un servicio backend en **Python con FastAPI**.
+- [ ] Al menos un servicio backend en **Node.js**.
+- [ ] Comunicación entre componentes mediante **APIs REST**.
+- [ ] Un **API Gateway** que orquesta los servicios y es el único punto de entrada.
+- [ ] Cliente web en **HTML5 + TypeScript moderno** (ES modules, `fetch`, `async/await`).
+- [ ] Al menos un **almacén de datos persistente**.
+- [ ] APIs REST documentadas con **OpenAPI 3.x**.
+- [ ] Recomendado: datos externos (open data / Web APIs) y un **LLM de terceros**.
+
+---
+
+## 2. Arquitectura
+
+```
+                        ┌──────────────────────────┐
+  Navegador (SPA) ────► │  API Gateway (Node.js)   │  :8080  ← ÚNICO punto de entrada público
+  HTML5 + TypeScript    │  routing · JWT · rate    │
+                        └──────┬────────────┬──────┘
+                               │ REST/JSON  │ REST/JSON
+               ┌───────────────▼──┐     ┌───▼──────────────────────┐
+               │ users-service    │◄───►│ search-service           │
+               │ Node.js/Fastify  │REST │ Python/FastAPI           │
+               │ :3001            │     │ :8000                    │
+               └────────┬─────────┘     └───┬──────────┬───────┬───┘
+                        │                   │          │       │ HTTPS
+                ┌───────▼──────┐   ┌────────▼───┐ ┌────▼────┐  ▼
+                │ users-db     │   │ grants-db  │ │ Qdrant  │  LLM API
+                │ PostgreSQL   │   │ PostgreSQL │ │ :6333   │  (Gemini Flash /
+                └──────────────┘   └────────▲───┘ └────▲────┘   Claude Haiku)
+                                            │          │
+                                   ┌────────┴──────────┴───┐
+   BDNS API (JSON) ──────────────► │ ingestion-worker      │
+   BOE API  (JSON) ──────────────► │ Python, programado    │
+                                   └───────────────────────┘
+```
+
+### Reglas de arquitectura
+
+1. **El cliente solo habla con el gateway.** Nunca llama directamente a un servicio.
+2. **Cada servicio es dueño de su base de datos.** `users-service` → `users-db`; `search-service` e `ingestion-worker` → `grants-db` + Qdrant. Ningún servicio lee la base de datos de otro.
+3. **El JWT lo emite `users-service`** en el login, y lo valida **el gateway** en cada ruta protegida. El gateway reenvía el `user_id` a los servicios en la cabecera `X-User-Id`.
+4. **Los servicios internos no se exponen** fuera de la red de Docker. Solo el gateway publica un puerto.
+5. **El LLM se usa a través de un adaptador** (`llm/provider.py`). El proveedor y el modelo se eligen con variables de entorno.
+6. **Los resúmenes del LLM se generan una sola vez por convocatoria** y se guardan en `grants-db`. Nunca se generan en cada petición.
+
+---
+
+## 3. Stack técnico
+
+| Componente | Tecnología | Notas |
+| --- | --- | --- |
+| Cliente | HTML5, TypeScript, Vite | SPA sin framework pesado (o Vite + Lit/vanilla). Router en el cliente con `history API` |
+| Gateway | Node.js (LTS), **Fastify**, `@fastify/http-proxy`, `@fastify/jwt`, `@fastify/rate-limit`, `@fastify/swagger` + `@fastify/swagger-ui` | ES modules (`"type": "module"`). **Fastify por indicación del profesor (4 nov); no usar Express** |
+| users-service | Node.js (LTS), **Fastify**, `pg`, `bcrypt`, `@fastify/swagger` | ES modules. Validación con el JSON Schema de cada ruta (nativo en Fastify); la misma schema genera el OpenAPI |
+| search-service | Python 3.12, FastAPI, Pydantic v2, `psycopg` (v3), `qdrant-client`, `sentence-transformers` | OpenAPI automático en `/docs` |
+| ingestion-worker | Python 3.12, `httpx`, `APScheduler` | Comparte el paquete `common/` con search-service |
+| Bases de datos | PostgreSQL 16 (×2), Qdrant | Una instancia de Postgres por servicio |
+| Embeddings | `sentence-transformers`, modelo multilingüe | Por defecto `paraphrase-multilingual-mpnet-base-v2` (768 dim). Configurable por `EMBEDDING_MODEL` |
+| LLM | Gemini Flash o Claude Haiku | Antes de programar, **comprueba los nombres de modelo actuales** en la documentación del proveedor; no los inventes |
+| Orquestación | Docker Compose | `docker compose up` debe levantar todo |
+| Tests | Vitest + `fastify.inject()` (Node), pytest (Python) | `inject()` prueba las rutas sin levantar el servidor |
+
+**No usar:** MongoDB, Elasticsearch, GraphQL (solo si da tiempo, como opcional), frameworks pesados de frontend si no aportan.
+
+---
+
+## 4. Estructura del repositorio
+
+```
+grantlens/
+├── PLAN.md                     ← este archivo
+├── README.md
+├── docker-compose.yml
+├── .env.example
+├── gateway/                    ← Node.js (Fastify)
+│   ├── src/{index.ts|js, auth.js, routes.js}
+│   ├── (OpenAPI generado por @fastify/swagger; agrega las specs de cada servicio)
+│   └── package.json
+├── users-service/              ← Node.js (Fastify)
+│   ├── src/{index.js, db.js, routes/, schemas/}   ← schemas/ = JSON Schema de cada ruta
+│   ├── migrations/001_init.sql
+│   └── tests/
+├── search-service/             ← Python / FastAPI
+│   ├── app/{main.py, routes/, models.py, db.py, search.py}
+│   ├── app/llm/{provider.py, gemini.py, anthropic.py, prompts.py}
+│   └── tests/
+├── ingestion-worker/           ← Python
+│   ├── worker/{main.py, bdns.py, boe.py, normalize.py, chunk_embed.py}
+│   └── tests/
+├── common/                     ← paquete Python compartido (modelos, embeddings, conexión DB)
+├── grants-db/migrations/001_init.sql
+├── client/                     ← SPA
+│   ├── index.html
+│   ├── src/{main.ts, router.ts, api.ts, views/{search.ts, detail.ts, dashboard.ts, login.ts}}
+│   └── vite.config.ts
+└── docs/
+    ├── architecture.md
+    └── search-eval.md          ← consultas de prueba y resultados
+```
+
+---
+
+## 5. Modelo de datos
+
+### users-db (PostgreSQL, propiedad de users-service)
+
+```sql
+CREATE TABLE users (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email         TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE profiles (
+  user_id          UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  region           TEXT,              -- p. ej. 'País Vasco'
+  beneficiary_type TEXT,              -- 'persona_fisica' | 'pyme' | 'autonomo' | 'asociacion' | ...
+  age_range        TEXT,
+  interests        TEXT[] DEFAULT '{}',
+  language         TEXT DEFAULT 'es'
+);
+
+CREATE TABLE saved_grants (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  grant_id       TEXT NOT NULL,       -- bdns_code; referencia a otro servicio, SIN foreign key
+  title_snapshot TEXT NOT NULL,       -- copia para que la lista funcione aunque el grant desaparezca
+  deadline_snapshot DATE,
+  status         TEXT NOT NULL DEFAULT 'interested'
+                 CHECK (status IN ('interested','applying','applied','discarded')),
+  notes          TEXT,
+  saved_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, grant_id)
+);
+
+CREATE TABLE alerts (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  query_text   TEXT NOT NULL,
+  filters      JSONB NOT NULL DEFAULT '{}',
+  frequency    TEXT NOT NULL DEFAULT 'weekly' CHECK (frequency IN ('daily','weekly')),
+  last_sent_at TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
+### grants-db (PostgreSQL, propiedad de search-service / ingestion-worker)
+
+```sql
+CREATE TABLE grants (
+  id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  bdns_code          TEXT UNIQUE NOT NULL,
+  title              TEXT NOT NULL,
+  issuing_body       TEXT,
+  region             TEXT,
+  beneficiary_types  TEXT[] DEFAULT '{}',
+  budget_eur         NUMERIC,
+  max_amount_eur     NUMERIC,
+  open_date          DATE,
+  deadline           DATE,
+  source_url         TEXT,
+  boe_id             TEXT,            -- p. ej. 'BOE-B-2026-12345' si se ha enriquecido con el BOE
+  full_text          TEXT,
+  raw                JSONB,           -- respuesta original de la BDNS (por eso no hace falta MongoDB)
+  ai_summary         TEXT,
+  ai_summary_model   TEXT,
+  ai_summary_at      TIMESTAMPTZ,
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX ON grants (deadline);
+CREATE INDEX ON grants (region);
+```
+
+### Qdrant
+
+- Colección `grant_chunks`, distancia **cosine**, tamaño del vector = dimensión del modelo de embeddings (768 por defecto).
+- Un punto por fragmento de texto. Payload: `grant_id` (bdns_code), `chunk_index`, `chunk_text`, `region`, `deadline` (como timestamp, para poder filtrar por rango), `beneficiary_types`.
+- Crear índices de payload para `region`, `deadline` y `beneficiary_types`.
+- Troceado: unos 800 caracteres con 100 de solapamiento; el título va siempre en el primer fragmento.
+
+---
+
+## 6. APIs
+
+### Rutas públicas del gateway
+
+| Ruta | Método | Auth | Destino |
+| --- | --- | --- | --- |
+| `/api/auth/register` | POST | No | users-service |
+| `/api/auth/login` | POST | No | users-service (devuelve JWT) |
+| `/api/me` | GET, PATCH | Sí | users-service (usuario + perfil) |
+| `/api/favorites` | GET, POST | Sí | users-service |
+| `/api/favorites/{id}` | PATCH, DELETE | Sí | users-service |
+| `/api/alerts` | GET, POST | Sí | users-service |
+| `/api/alerts/{id}` | DELETE | Sí | users-service |
+| `/api/grants/search?q=&region=&beneficiary=&deadline_after=&limit=` | GET | No | search-service |
+| `/api/grants/{bdns_code}` | GET | No | search-service (detalle + resumen IA) |
+| `/api/assistant/chat` | POST | Sí | search-service (**opcional**, RAG) |
+| `/api/health` | GET | No | gateway (estado de los servicios) |
+| `/api/docs` | GET | No | Swagger UI con las specs de ambos servicios |
+
+### Rutas internas (solo dentro de la red Docker)
+
+| Ruta | Servicio | Uso |
+| --- | --- | --- |
+| `POST /internal/match` | search-service | users-service envía `query_text` + `filters` de una alerta y recibe convocatorias nuevas |
+| `GET /internal/grants?codes=a,b,c` | search-service | Detalles en lote para la lista de guardados |
+
+### Formato de respuesta de búsqueda
+
+```json
+{
+  "query": "estudiante de máster en Bilbao, Erasmus",
+  "results": [
+    {
+      "bdns_code": "916969",
+      "title": "...",
+      "issuing_body": "...",
+      "region": "País Vasco",
+      "deadline": "2026-11-15",
+      "score": 0.82,
+      "snippet": "fragmento más relevante",
+      "has_summary": true
+    }
+  ]
+}
+```
+
+Errores en todos los servicios con el mismo formato: `{ "error": { "code": "NOT_FOUND", "message": "..." } }`.
+
+---
+
+## 7. Fuentes de datos externas
+
+### BDNS: Base de Datos Nacional de Subvenciones (fuente principal)
+
+- API REST pública, sin clave, respuestas en JSON.
+- URL base: `https://www.infosubvenciones.es/bdnstrans/api`
+- Documentación Swagger: `https://www.infosubvenciones.es/bdnstrans/doc/swagger`
+- **Antes de escribir el cliente, abre el Swagger y confirma los endpoints reales** (búsqueda de convocatorias, detalle por número de convocatoria, parámetros de paginación y fechas). No inventes rutas ni parámetros.
+- Ficha pública de una convocatoria: `https://www.infosubvenciones.es/bdnstrans/GE/es/convocatoria/{codigo}` (usar como `source_url`).
+- **Ojo:** hay indicios de que el indicador de "abierta" que devuelve la API no es fiable. Calcula si está abierta a partir de las fechas del plazo.
+- Guarda siempre la respuesta original en `grants.raw` (JSONB).
+- Sé respetuoso: pocas peticiones por segundo, reintentos con *backoff* y caché local de respuestas durante el desarrollo.
+
+### BOE: datos abiertos (enriquecimiento, prioridad secundaria)
+
+- Sumario diario: `GET https://www.boe.es/datosabiertos/api/boe/sumario/{AAAAMMDD}` con la cabecera `Accept: application/json`.
+- Los extractos de convocatorias suelen publicarse en la sección V-B con el texto "Extracto de la ...". Muchos incluyen el identificador BDNS (`BDNS (Identif.): NNNNNN`). Úsalo para enlazar con el `bdns_code` existente y guardar `boe_id` y `full_text`.
+- **Si el BOE da problemas, se deja como opcional.** El prototipo funciona solo con la BDNS.
+
+### LLM (resúmenes y asistente)
+
+- Adaptador `search-service/app/llm/provider.py` con una interfaz única: `summarize(grant) -> str` y `answer(question, chunks) -> str`.
+- Implementaciones: `gemini.py` y `anthropic.py`. Se elige con `LLM_PROVIDER` y `LLM_MODEL`.
+- **Prompt del resumen:** responder solo a partir del texto de la convocatoria. Salida en español: qué es, para quién, cuánto, plazo y requisitos clave, en 5 viñetas como máximo. Si un dato no aparece en el texto, decir "no especificado"; no inventarlo.
+- Las respuestas del asistente siempre enlazan con `source_url` e incluyen el aviso "Orientación, no asesoramiento legal".
+- Nunca enviar datos personales del usuario al LLM.
+
+---
+
+## 8. Variables de entorno (`.env.example`)
+
+```
+# Gateway
+GATEWAY_PORT=8080
+JWT_SECRET=change-me
+JWT_EXPIRES_IN=7d
+USERS_SERVICE_URL=http://users-service:3001
+SEARCH_SERVICE_URL=http://search-service:8000
+
+# users-service
+USERS_DB_URL=postgres://grantlens:grantlens@users-db:5432/users
+
+# search-service / ingestion-worker
+GRANTS_DB_URL=postgresql://grantlens:grantlens@grants-db:5432/grants
+QDRANT_URL=http://qdrant:6333
+EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-mpnet-base-v2
+LLM_PROVIDER=gemini            # gemini | anthropic
+LLM_MODEL=                     # rellenar con el nombre de modelo actual del proveedor
+GEMINI_API_KEY=
+ANTHROPIC_API_KEY=
+
+# ingestion-worker
+BDNS_BASE_URL=https://www.infosubvenciones.es/bdnstrans/api
+BOE_BASE_URL=https://www.boe.es/datosabiertos/api
+INGEST_CRON=0 3 * * *          # cada noche a las 3:00
+INGEST_INITIAL_DAYS=60         # en la primera carga, convocatorias de los últimos N días
+```
+
+`.env` va en `.gitignore`. **Nunca subas claves al repositorio.**
+
+> Nota (tarea 0.1): en el `.env.example` real los comentarios van en su propia línea y `INGEST_CRON` va entre comillas, para que Docker Compose y `python-dotenv` lo lean igual.
+
+---
+
+## 9. Calendario y tareas
+
+**Supuesto de ritmo:** unas **10 horas por semana**, por ejemplo 1–2 h entre semana y algo más el fin de semana, trabajando con Claude Code. Las duraciones incluyen pedirle la tarea a Claude Code, **revisar y entender el código**, probarlo y hacer commit. Si un día no puedes, mueve esa tarea al siguiente hueco; lo importante es el orden, no el día exacto.
+
+**Total estimado:** unas 60 h de núcleo + unas 3 h de margen opcional, en 6 semanas.
+
+### Calendario de un vistazo
+
+| Semana | Fechas | Fase | Horas | Al final de la semana tienes… |
+| --- | --- | --- | --- | --- |
+| 1 | mié 4 – dom 8 nov | 0 · Esqueleto | 6 h | Todos los contenedores arrancando con `docker compose up` |
+| 2 | lun 9 – dom 15 nov | 1 · Datos | 11 h | Convocatorias reales de la BDNS en PostgreSQL y Qdrant |
+| 3 | lun 16 – dom 22 nov | 1 · Búsqueda + 2 · Usuarios | 11,5 h | Búsqueda semántica funcionando; registro y login |
+| 4 | lun 23 – dom 29 nov | 2 · Gateway + cliente | 11 h | La SPA busca y muestra detalles a través del gateway |
+| 5 | lun 30 nov – dom 6 dic | 2 · Cierre + 3 · IA | 10,5 h | Flujo completo con guardados, resúmenes IA y alertas |
+| 6 | lun 7 – dom 13 dic | 3 · BOE + 4 · Entrega | 10 h | Tests, README, datos de demo y demo ensayada |
+| — | lun 14 – mar 15 dic | Margen | — | Solo arreglos de última hora y entrega |
+
+> **Ojo con la fecha de entrega:** el enunciado dice "Wednesday, 15 December 2026", pero el 15 de diciembre de 2026 es **martes**. Confirma con el profesor si es el martes 15 o el miércoles 16. Este plan apunta al **martes 15** por seguridad.
+
+### Fase 0 · Esqueleto (mié 4 – dom 8 nov) · 6 h
+
+| # | Tarea | Fecha | Duración | Depende de |
+| --- | --- | --- | --- | --- |
+| 0.1 | Crear el repositorio **privado** en GitHub, clonarlo, añadir `.gitignore`, `.env.example` y la estructura de carpetas de la sección 4 | jue 5 nov | 1 h | — |
+| 0.2 | `docker-compose.yml` con los 7 contenedores; PostgreSQL ×2 y Qdrant arrancando | jue 5 – vie 6 nov | 2 h | 0.1 |
+| 0.3 | Endpoint `/health` en cada servicio (Fastify y FastAPI) y `/api/health` en el gateway | sáb 7 nov | 2 h | 0.2 |
+| 0.4 | Migraciones SQL que se aplican al arrancar | dom 8 nov | 1 h | 0.2 |
+
+**Hecho cuando:** `docker compose up` arranca todo y `GET localhost:8080/api/health` devuelve todos los servicios en `ok`.
+
+### Fase 1 · Capa de datos y búsqueda (lun 9 – mié 18 nov) · 16,5 h, la más importante
+
+| # | Tarea | Fecha | Duración | Depende de |
+| --- | --- | --- | --- | --- |
+| 1.1 | Leer el Swagger de la BDNS, hacer llamadas de prueba y documentar en `docs/architecture.md` los endpoints que se usarán | lun 9 nov | 2 h | — |
+| 1.2 | `ingestion-worker/bdns.py`: descarga de los últimos `INGEST_INITIAL_DAYS` días con paginación, reintentos y caché | mar 10 – mié 11 nov | 3 h | 1.1 |
+| 1.3 | `normalize.py`: mapear la respuesta a la tabla `grants` (upsert por `bdns_code`) | jue 12 nov | 2 h | 1.2, 0.4 |
+| 1.4 | `chunk_embed.py`: trocear, generar embeddings y hacer upsert en Qdrant | vie 13 – sáb 14 nov | 3 h | 1.3 |
+| 1.5 | Ejecución programada (APScheduler) + comando `--once`; **primera carga real** | dom 15 nov | 1 h | 1.4 |
+| 1.6 | search-service: `GET /grants/search` (consulta → Qdrant con filtros → unir metadatos) | lun 16 – mar 17 nov | 3 h | 1.5 |
+| 1.7 | search-service: `GET /grants/{bdns_code}` y revisar que el OpenAPI de `/docs` quede limpio | mar 17 nov | 1 h | 1.6 |
+| 1.8 | `docs/search-eval.md`: 10 consultas de prueba y medir cuántas aciertan en el top 5 | mié 18 nov | 1,5 h | 1.6 |
+
+**Hecho cuando:** hay al menos unos cientos de convocatorias reales cargadas y una consulta en lenguaje natural devuelve resultados razonables.
+
+**Riesgo:** si la API de la BDNS da problemas, se nota aquí. **Si el lun 16 la carga real todavía no funciona, avísame** y replanificamos antes de seguir.
+
+### Fase 2 · Servicios y cliente (jue 19 nov – mar 1 dic) · 20,5 h
+
+| # | Tarea | Fecha | Duración | Depende de |
+| --- | --- | --- | --- | --- |
+| 2.1 | users-service: registro y login (bcrypt + JWT) | jue 19 – vie 20 nov | 3 h | 0.4 |
+| 2.2 | users-service: `GET/PATCH /me`, CRUD de favoritos y alertas, JSON Schema por ruta, OpenAPI con `@fastify/swagger` | sáb 21 – dom 22 nov | 3 h | 2.1 |
+| 2.3 | Gateway: proxy de todas las rutas, validación del JWT, rate limit y Swagger UI agregado en `/api/docs` | lun 23 – mar 24 nov | 3 h | 2.2, 1.7 |
+| 2.4 | SPA base: Vite, router, `api.ts` (fetch + JWT) y vista de login/registro | mié 25 – jue 26 nov | 3 h | 2.3 |
+| 2.5 | Vista **Búsqueda**: caja de texto, filtros y lista de resultados | vie 27 – sáb 28 nov | 3 h | 2.4 |
+| 2.6 | Vista **Detalle**: datos clave, enlace a la fuente, botón Guardar | dom 29 nov | 2 h | 2.5 |
+| 2.7 | Vista **Mis ayudas**: guardadas con estado editable y próximos plazos | lun 30 nov | 2 h | 2.6 |
+| 2.8 | Responsive, accesibilidad básica y prueba del flujo completo | mar 1 dic | 1,5 h | 2.7 |
+
+**Hecho cuando:** un usuario se registra, busca, abre una convocatoria, la guarda y la ve en "Mis ayudas", todo pasando por el gateway.
+
+### Fase 3 · Inteligencia (mié 2 – mar 8 dic) · 9 h (+3 h opcionales)
+
+| # | Tarea | Fecha | Duración | Depende de |
+| --- | --- | --- | --- | --- |
+| 3.1 | Elegir proveedor y modelo, crear la API key, adaptador LLM y generación de `ai_summary` en la ingesta (con límite por ejecución) | mié 2 – jue 3 dic | 3 h | 1.5 |
+| 3.2 | Mostrar el resumen en la vista Detalle con la etiqueta "Resumen generado por IA" | vie 4 dic | 1 h | 3.1, 2.6 |
+| 3.3 | Alertas: job diario + `/internal/match` y aviso en la app de las coincidencias nuevas | sáb 5 – dom 6 dic | 3 h | 2.2, 1.6 |
+| 3.4 | Enriquecimiento con el BOE (**solo si todo lo anterior funciona**) | lun 7 dic | 2 h | 1.5 |
+| 3.5 | *Opcional:* asistente "¿Cumplo los requisitos?" con RAG | mar 8 dic (festivo) | 3 h | 3.1 |
+
+**Hecho cuando:** las convocatorias muestran su resumen IA y una alerta guardada detecta convocatorias nuevas.
+
+### Fase 4 · Pruebas y entrega (mié 9 – dom 13 dic) · 8 h
+
+| # | Tarea | Fecha | Duración | Depende de |
+| --- | --- | --- | --- | --- |
+| 4.1 | Tests: auth y favoritos (Vitest + `fastify.inject()`), búsqueda y normalización (pytest con *fixtures* de la BDNS) | mié 9 – jue 10 dic | 3 h | Fase 2 |
+| 4.2 | Repetir la evaluación de búsqueda y anotar los resultados | vie 11 dic | 1 h | 1.8 |
+| 4.3 | `README.md` con arquitectura, cómo arrancarlo, capturas y enlace a `/api/docs` | vie 11 – sáb 12 dic | 2 h | — |
+| 4.4 | Script de datos de demo, para que funcione aunque la BDNS no responda | sáb 12 dic | 1 h | 1.5 |
+| 4.5 | Ensayo de la demo de principio a fin, desde un `git clone` limpio | dom 13 dic | 1 h | todo |
+
+**Hecho cuando:** un compañero puede clonar el repositorio, seguir el README y ver la app funcionando en menos de 10 minutos.
+
+### Si vas con retraso, recorta en este orden
+
+1. Asistente RAG (3.5), que ya es opcional.
+2. Enriquecimiento con el BOE (3.4).
+3. Alertas (3.3): deja solo el CRUD y explica el job en la defensa.
+4. Responsive (parte de 2.8).
+
+**No recortes nunca:** búsqueda semántica, gateway, los dos servicios, el login, el OpenAPI ni el README. Son los requisitos de la asignatura.
+
+### Opcional (solo si vas adelantado, en este orden)
+
+1. Asistente de elegibilidad con RAG.
+2. Recomendaciones según el perfil (embedding del perfil → búsqueda).
+3. Alertas por email.
+4. Exportar plazos a calendario (`.ics`).
+5. Endpoint GraphQL.
+6. Login con Google (OAuth2).
+7. Interfaz en euskera, castellano e inglés.
+
+---
+
+## 10. Convenciones
+
+- **Idioma:** código, identificadores, commits y documentación técnica en **inglés**. Los textos de la interfaz, en español.
+- **JavaScript/TypeScript:** ES modules, `async/await` (nunca callbacks), ESLint + Prettier.
+- **Python:** type hints, Ruff para formato y lint, Pydantic para todos los modelos de entrada y salida.
+- **Commits** pequeños y descriptivos (`feat(search): add region filter`), uno por tarea del plan.
+- **Git y GitHub:** repositorio **privado** en GitHub desde el primer día. Trabajo directamente en `main` (proyecto individual); como mucho, una rama por fase si quiero probar algo arriesgado. **`git push` al final de cada sesión de trabajo**, para tener copia de seguridad. Al entregar, el repositorio se hace público o se invita al profesor.
+- **Sin secretos** en el código ni en el historial de git.
+- Cada endpoint nuevo se añade a su spec OpenAPI **en el mismo commit**.
+
+---
+
+## 11. Instrucciones para Claude Code
+
+1. **Lee este plan entero antes de empezar** y trabaja fase a fase, en orden.
+2. **No cambies decisiones de arquitectura** (servicios, bases de datos, lenguajes) sin preguntarme y explicar por qué.
+3. Si algo de este plan es incorrecto (por ejemplo, un endpoint de la BDNS distinto del esperado), **dímelo y propón la corrección**. No lo arregles en silencio.
+4. Antes de usar una API externa, **verifica su documentación actual**; no supongas rutas, parámetros ni nombres de modelo.
+5. Al terminar cada tarea: ejecuta los tests que haya, comprueba que `docker compose up` sigue funcionando y **añade una fila en la sección Progreso** con la fecha y el número de tarea (p. ej. `1.3`), haz commit y recuérdame hacer `git push`.
+6. Al terminar cada fase, resúmeme en 5 líneas qué funciona, qué no y qué decisiones has tomado.
+7. Prefiere soluciones simples. Es un prototipo académico: el código tiene que ser claro y fácil de explicar en la defensa.
+
+---
+
+## 12. Progreso
+
+| Fecha | Fase | Qué se ha hecho | Notas |
+| --- | --- | --- | --- |
+| 2026-11-06 | 0 | **0.1** Repositorio git local en `main`, `.gitignore`, `.gitattributes`, `.env.example`, `CLAUDE.md`, `README.md` y estructura de carpetas de la sección 4 (con `.gitkeep`) | Falta crear el repo privado en GitHub y añadir el remoto (`gh` no está instalado). `.gitattributes` fuerza LF para que scripts y SQL funcionen dentro de Docker desde Windows |
+| 2026-11-04 | — | Reunión con el profesor | Único cambio pedido: **Express → Fastify** en gateway y users-service. Aplicado en este plan |
+| 2026-11-02 | — | Plan creado | Diseño aprobado en la 1.ª entrega |
