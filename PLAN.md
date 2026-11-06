@@ -452,6 +452,6 @@ INGEST_INITIAL_DAYS=60         # en la primera carga, convocatorias de los últi
 
 | Fecha | Fase | Qué se ha hecho | Notas |
 | --- | --- | --- | --- |
-| 2026-11-06 | 0 | **0.1** Repositorio git local en `main`, `.gitignore`, `.gitattributes`, `.env.example`, `CLAUDE.md`, `README.md` y estructura de carpetas de la sección 4 (con `.gitkeep`) | Falta crear el repo privado en GitHub y añadir el remoto (`gh` no está instalado). `.gitattributes` fuerza LF para que scripts y SQL funcionen dentro de Docker desde Windows |
+| 2026-11-06 | 0 | **0.1** Repositorio git local en `main`, `.gitignore`, `.gitattributes`, `.env.example`, `CLAUDE.md`, `README.md` y estructura de carpetas de la sección 4 (con `.gitkeep`) | Remoto privado: `github.com/MikelOyarzabal/grantlens`, `main` subido. `.gitattributes` fuerza LF para que scripts y SQL funcionen dentro de Docker desde Windows |
 | 2026-11-04 | — | Reunión con el profesor | Único cambio pedido: **Express → Fastify** en gateway y users-service. Aplicado en este plan |
 | 2026-11-02 | — | Plan creado | Diseño aprobado en la 1.ª entrega |
