@@ -452,6 +452,7 @@ INGEST_INITIAL_DAYS=60         # en la primera carga, convocatorias de los últi
 
 | Fecha | Fase | Qué se ha hecho | Notas |
 | --- | --- | --- | --- |
+| 2026-11-06 | 0 | **0.2** `docker-compose.yml` con 7 contenedores (gateway, users-service, search-service, ingestion-worker, users-db, grants-db, qdrant), Dockerfiles y puntos de entrada mínimos (Fastify 5, FastAPI) | Solo el gateway publica puerto (8080). Postgres y Qdrant con healthcheck; los servicios esperan a que estén *healthy*. Imágenes: `node:24-alpine`, `python:3.12-slim`, `postgres:16-alpine`, `qdrant/qdrant:v1.20.0`. Los servicios Python se construyen desde la raíz para poder copiar `common/`. Rutas `/health` en la 0.3 |
 | 2026-11-06 | 0 | **0.1** Repositorio git local en `main`, `.gitignore`, `.gitattributes`, `.env.example`, `CLAUDE.md`, `README.md` y estructura de carpetas de la sección 4 (con `.gitkeep`) | Remoto privado: `github.com/MikelOyarzabal/grantlens`, `main` subido. `.gitattributes` fuerza LF para que scripts y SQL funcionen dentro de Docker desde Windows |
 | 2026-11-04 | — | Reunión con el profesor | Único cambio pedido: **Express → Fastify** en gateway y users-service. Aplicado en este plan |
 | 2026-11-02 | — | Plan creado | Diseño aprobado en la 1.ª entrega |

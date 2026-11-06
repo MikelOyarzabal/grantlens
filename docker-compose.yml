@@ -1,0 +1,110 @@
+# GrantLens: local development stack.
+# Only the gateway publishes a port to the host (PLAN.md, architecture rule 4).
+# Everything else is reachable only inside the "grantlens" Docker network.
+
+name: grantlens
+
+x-app: &app
+  env_file: .env
+  init: true            # forwards SIGTERM so `docker compose down` stops services quickly
+  restart: unless-stopped
+  networks: [grantlens]
+
+services:
+  # ---------- Public entry point ----------
+  gateway:
+    <<: *app
+    build: ./gateway
+    ports:
+      - "${GATEWAY_PORT:-8080}:${GATEWAY_PORT:-8080}"
+    depends_on:
+      - users-service
+      - search-service
+
+  # ---------- Node.js service ----------
+  users-service:
+    <<: *app
+    build: ./users-service
+    environment:
+      PORT: 3001
+    depends_on:
+      users-db:
+        condition: service_healthy
+
+  # ---------- Python services (build context = repo root, for common/) ----------
+  search-service:
+    <<: *app
+    build:
+      context: .
+      dockerfile: search-service/Dockerfile
+    depends_on:
+      grants-db:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+
+  ingestion-worker:
+    <<: *app
+    build:
+      context: .
+      dockerfile: ingestion-worker/Dockerfile
+    depends_on:
+      grants-db:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+
+  # ---------- Data stores ----------
+  # Local development credentials only; they match the URLs in .env.example.
+  users-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: grantlens
+      POSTGRES_PASSWORD: grantlens
+      POSTGRES_DB: users
+    volumes:
+      - users-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grantlens -d users"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [grantlens]
+
+  grants-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: grantlens
+      POSTGRES_PASSWORD: grantlens
+      POSTGRES_DB: grants
+    volumes:
+      - grants-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grantlens -d grants"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [grantlens]
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      # The Qdrant image has no curl/wget, so open a TCP connection with bash.
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [grantlens]
+
+networks:
+  grantlens:
+
+volumes:
+  users-db-data:
+  grants-db-data:
+  qdrant-data:

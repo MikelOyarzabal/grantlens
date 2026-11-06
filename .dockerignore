@@ -1,0 +1,13 @@
+# Used by the Python services, whose build context is the repo root
+.git
+.env
+**/node_modules
+**/__pycache__
+**/.venv
+**/.pytest_cache
+**/tests
+client
+gateway
+users-service
+docs
+*.md
