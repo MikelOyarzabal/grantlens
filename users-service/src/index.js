@@ -1,9 +1,8 @@
-import Fastify from 'fastify';
+import { buildApp } from './app.js';
+import { pool } from './db.js';
 
 const port = Number(process.env.PORT ?? 3001);
-const app = Fastify({ logger: true });
-
-// Routes are added in later tasks (0.3: /health).
+const app = await buildApp({ db: pool, logger: true });
 
 try {
   await app.listen({ host: '0.0.0.0', port });

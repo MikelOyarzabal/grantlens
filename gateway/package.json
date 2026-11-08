@@ -6,12 +6,17 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node --watch src/index.js"
+    "dev": "node --watch src/index.js",
+    "test": "vitest run"
   },
   "engines": {
     "node": ">=24"
   },
   "dependencies": {
+    "@fastify/swagger": "^9.9.3",
     "fastify": "^5.12.8"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.0"
   }
 }
