@@ -48,6 +48,11 @@ services:
     build:
       context: .
       dockerfile: ingestion-worker/Dockerfile
+    environment:
+      BDNS_CACHE_DIR: /srv/.cache/bdns
+    volumes:
+      # BDNS responses cached on disk (ingestion-worker/.cache, ignored by git)
+      - ./ingestion-worker/.cache:/srv/.cache
     depends_on:
       grants-db:
         condition: service_healthy
