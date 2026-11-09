@@ -174,15 +174,18 @@ CREATE TABLE grants (
   bdns_code          TEXT UNIQUE NOT NULL,
   title              TEXT NOT NULL,
   issuing_body       TEXT,
-  region             TEXT,
+  region             TEXT,            -- una comunidad autónoma o 'España' (ver sección 7)
   beneficiary_types  TEXT[] DEFAULT '{}',
-  budget_eur         NUMERIC,
-  max_amount_eur     NUMERIC,
+  budget_eur         NUMERIC,         -- la interfaz muestra este importe
+  max_amount_eur     NUMERIC,         -- siempre NULL: la BDNS no lo da (solo está en el PDF)
   open_date          DATE,
-  deadline           DATE,
+  deadline           DATE,            -- NULL si la BDNS solo da el plazo en texto
+  deadline_text      TEXT,            -- 002: plazo en texto de la BDNS (textFin)
+  status             TEXT NOT NULL DEFAULT 'unknown'   -- 002
+                     CHECK (status IN ('open','closed','unknown')),
   source_url         TEXT,
   boe_id             TEXT,            -- p. ej. 'BOE-B-2026-12345' si se ha enriquecido con el BOE
-  full_text          TEXT,
+  full_text          TEXT,            -- extracto oficial (anuncios[].texto) sin HTML
   raw                JSONB,           -- respuesta original de la BDNS (por eso no hace falta MongoDB)
   ai_summary         TEXT,
   ai_summary_model   TEXT,
@@ -191,14 +194,19 @@ CREATE TABLE grants (
 );
 CREATE INDEX ON grants (deadline);
 CREATE INDEX ON grants (region);
+CREATE INDEX ON grants (status);     -- 002
 ```
+
+- Las columnas marcadas con `002` las añade la migración `grants-db/migrations/002_deadline_status.sql`.
+- `status` se calcula a partir de `deadline`: `open` si `deadline >= hoy`, `closed` si `deadline < hoy`, `unknown` si no hay `deadline`. Se recalcula en cada ejecución de la ingesta, porque una convocatoria abierta se cierra sola con el paso de los días.
+- *Opcional para más adelante:* convertir `deadline_text` ("15 días hábiles desde la publicación…") en una fecha usando la fecha de publicación del extracto.
 
 ### Qdrant
 
 - Colección `grant_chunks`, distancia **cosine**, tamaño del vector = dimensión del modelo de embeddings (768 por defecto).
 - Un punto por fragmento de texto. Payload: `grant_id` (bdns_code), `chunk_index`, `chunk_text`, `region`, `deadline` (como timestamp, para poder filtrar por rango), `beneficiary_types`.
 - Crear índices de payload para `region`, `deadline` y `beneficiary_types`.
-- Troceado: unos 800 caracteres con 100 de solapamiento; el título va siempre en el primer fragmento.
+- Troceado: unos 800 caracteres con 100 de solapamiento; el título va siempre en el primer fragmento. El texto que se trocea es `title` + `full_text` (el extracto oficial).
 
 ---
 
@@ -220,6 +228,8 @@ CREATE INDEX ON grants (region);
 | `/api/assistant/chat` | POST | Sí | search-service (**opcional**, RAG) |
 | `/api/health` | GET | No | gateway (estado de los servicios) |
 | `/api/docs` | GET | No | Swagger UI con las specs de ambos servicios |
+
+**Filtro `region`:** devuelve las convocatorias de esa comunidad autónoma **y también las de ámbito `España`**, porque una convocatoria estatal vale para cualquier región.
 
 ### Rutas internas (solo dentro de la red Docker)
 
@@ -256,20 +266,35 @@ Errores en todos los servicios con el mismo formato: `{ "error": { "code": "NOT_
 
 ### BDNS: Base de Datos Nacional de Subvenciones (fuente principal)
 
-- API REST pública, sin clave, respuestas en JSON.
+- API REST pública, sin clave, respuestas en JSON (UTF-8).
 - URL base: `https://www.infosubvenciones.es/bdnstrans/api`
-- Documentación Swagger: `https://www.infosubvenciones.es/bdnstrans/doc/swagger`
-- **Antes de escribir el cliente, abre el Swagger y confirma los endpoints reales** (búsqueda de convocatorias, detalle por número de convocatoria, parámetros de paginación y fechas). No inventes rutas ni parámetros.
+- Documentación Swagger: `https://www.infosubvenciones.es/bdnstrans/doc/swagger` (spec OpenAPI en `.../bdnstrans/estaticos/doc/snpsap-api.json`).
+- **Verificado en la tarea 1.1; detalle completo en `docs/architecture.md`.** Endpoints que se usan:
+  - Lista: `GET /convocatorias/busqueda?vpd=GE&fechaDesde=DD/MM/YYYY&fechaHasta=DD/MM/YYYY&page=0&pageSize=1000`. Las fechas van en **`DD/MM/YYYY`** (ISO da error 400) y `page` empieza en 0.
+  - Detalle: `GET /convocatorias?vpd=GE&numConv={codigo}` (204 vacío si no existe).
 - Ficha pública de una convocatoria: `https://www.infosubvenciones.es/bdnstrans/GE/es/convocatoria/{codigo}` (usar como `source_url`).
-- **Ojo:** hay indicios de que el indicador de "abierta" que devuelve la API no es fiable. Calcula si está abierta a partir de las fechas del plazo.
-- Guarda siempre la respuesta original en `grants.raw` (JSONB).
-- Sé respetuoso: pocas peticiones por segundo, reintentos con *backoff* y caché local de respuestas durante el desarrollo.
+- **El campo `abierto` no significa "abierta ahora"** sino "se puede solicitar indefinidamente". El estado se calcula a partir de `fechaFinSolicitud` (columna `status`, sección 5).
+- Guarda siempre la respuesta original en `grants.raw` (JSONB), incluidos los códigos NUTS originales de las regiones.
+
+**Qué se ingiere (decidido el 9 nov):**
+
+- **Solo convocatorias de concurrencia competitiva** (`tipoConvocatoria` empieza por "Concurrencia"). Unas 5 de cada 6 son concesiones directas a una entidad concreta, que no sirven a un usuario.
+- La API no permite filtrar por tipo de convocatoria (lo he comprobado en la spec; `instrumentos` no sirve). Para ahorrar llamadas de detalle, un **prefiltro por título** descarta las directas evidentes (`CONVENIO…`, `SN …`, `…NOMINATIVA…`, `CONCESIÓN DIRECTA…`). Elimina un 50 % de la lista sin perder ninguna competitiva en la muestra. El filtro definitivo se hace con `tipoConvocatoria` del detalle.
+- **Ventana:** `INGEST_INITIAL_DAYS=30` (unas 6.000 entradas en la lista y unas 3.000 llamadas de detalle). **Durante el desarrollo se usan 7 días**; la carga completa de 30 días se hace una sola vez, al final de la tarea 1.5.
+- **Máximo 1 petición por segundo** y caché en disco de todas las respuestas. Cada respuesta de la API incluye un aviso de que se puede restringir el acceso en caso de abuso.
+
+**Cómo se mapea:**
+
+- `full_text` = extracto oficial `anuncios[].texto` sin HTML. Es el texto que se trocea para los embeddings y el que lee el LLM.
+- `region` = **una comunidad autónoma o `España`**, a partir del código NUTS (p. ej. `ES21 - PAÍS VASCO` → `País Vasco`, `ES243 - Zaragoza` → `Aragón`). Si la convocatoria afecta a varias comunidades o no tiene región, se usa `España`.
+- `deadline` = `fechaFinSolicitud`; si es NULL, el plazo en texto (`textFin`) va a `deadline_text`.
+- `max_amount_eur` se queda a NULL; la interfaz muestra `budget_eur`.
 
 ### BOE: datos abiertos (enriquecimiento, prioridad secundaria)
 
 - Sumario diario: `GET https://www.boe.es/datosabiertos/api/boe/sumario/{AAAAMMDD}` con la cabecera `Accept: application/json`.
 - Los extractos de convocatorias suelen publicarse en la sección V-B con el texto "Extracto de la ...". Muchos incluyen el identificador BDNS (`BDNS (Identif.): NNNNNN`). Úsalo para enlazar con el `bdns_code` existente y guardar `boe_id` y `full_text`.
-- **Si el BOE da problemas, se deja como opcional.** El prototipo funciona solo con la BDNS.
+- **Opcional (decidido el 9 nov):** la BDNS ya trae el texto del extracto en `anuncios[].texto`, así que el BOE no es necesario. El prototipo funciona solo con la BDNS.
 
 ### LLM (resúmenes y asistente)
 
@@ -307,7 +332,7 @@ ANTHROPIC_API_KEY=
 BDNS_BASE_URL=https://www.infosubvenciones.es/bdnstrans/api
 BOE_BASE_URL=https://www.boe.es/datosabiertos/api
 INGEST_CRON=0 3 * * *          # cada noche a las 3:00
-INGEST_INITIAL_DAYS=60         # en la primera carga, convocatorias de los últimos N días
+INGEST_INITIAL_DAYS=30         # en la primera carga, convocatorias de los últimos N días (7 durante el desarrollo)
 ```
 
 `.env` va en `.gitignore`. **Nunca subas claves al repositorio.**
@@ -352,7 +377,7 @@ INGEST_INITIAL_DAYS=60         # en la primera carga, convocatorias de los últi
 | # | Tarea | Fecha | Duración | Depende de |
 | --- | --- | --- | --- | --- |
 | 1.1 | Leer el Swagger de la BDNS, hacer llamadas de prueba y documentar en `docs/architecture.md` los endpoints que se usarán | lun 9 nov | 2 h | — |
-| 1.2 | `ingestion-worker/bdns.py`: descarga de los últimos `INGEST_INITIAL_DAYS` días con paginación, reintentos y caché | mar 10 – mié 11 nov | 3 h | 1.1 |
+| 1.2 | `ingestion-worker/bdns.py`: descarga de los últimos `INGEST_INITIAL_DAYS` días con paginación, reintentos y caché (+ migración `002`: `deadline_text`, `status`) | mar 10 – mié 11 nov | 3 h | 1.1 |
 | 1.3 | `normalize.py`: mapear la respuesta a la tabla `grants` (upsert por `bdns_code`) | jue 12 nov | 2 h | 1.2, 0.4 |
 | 1.4 | `chunk_embed.py`: trocear, generar embeddings y hacer upsert en Qdrant | vie 13 – sáb 14 nov | 3 h | 1.3 |
 | 1.5 | Ejecución programada (APScheduler) + comando `--once`; **primera carga real** | dom 15 nov | 1 h | 1.4 |
@@ -386,7 +411,7 @@ INGEST_INITIAL_DAYS=60         # en la primera carga, convocatorias de los últi
 | 3.1 | Elegir proveedor y modelo, crear la API key, adaptador LLM y generación de `ai_summary` en la ingesta (con límite por ejecución) | mié 2 – jue 3 dic | 3 h | 1.5 |
 | 3.2 | Mostrar el resumen en la vista Detalle con la etiqueta "Resumen generado por IA" | vie 4 dic | 1 h | 3.1, 2.6 |
 | 3.3 | Alertas: job diario + `/internal/match` y aviso en la app de las coincidencias nuevas | sáb 5 – dom 6 dic | 3 h | 2.2, 1.6 |
-| 3.4 | Enriquecimiento con el BOE (**solo si todo lo anterior funciona**) | lun 7 dic | 2 h | 1.5 |
+| 3.4 | *Opcional:* enriquecimiento con el BOE (la BDNS ya trae el extracto; **solo si todo lo anterior funciona**) | lun 7 dic | 2 h | 1.5 |
 | 3.5 | *Opcional:* asistente "¿Cumplo los requisitos?" con RAG | mar 8 dic (festivo) | 3 h | 3.1 |
 
 **Hecho cuando:** las convocatorias muestran su resumen IA y una alerta guardada detecta convocatorias nuevas.
@@ -452,6 +477,8 @@ INGEST_INITIAL_DAYS=60         # en la primera carga, convocatorias de los últi
 
 | Fecha | Fase | Qué se ha hecho | Notas |
 | --- | --- | --- | --- |
+| 2026-11-09 | 1 | **Decisiones tras la 1.1** (A–D) | A: solo concurrencia competitiva, prefiltro por título, 30 días (7 en desarrollo), 1 pet./s y caché. B: migración 002 con `deadline_text` y `status`. C: `full_text` = extracto de `anuncios[].texto`; BOE (3.4) pasa a opcional. D: `region` = comunidad autónoma o `España`, y el filtro por región incluye `España`. `max_amount_eur` siempre NULL |
+| 2026-11-09 | 1 | **1.1** API de la BDNS revisada con su spec OpenAPI real y llamadas de prueba; documentado en `docs/architecture.md` (endpoints, parámetros, mapeo a `grants`). 3 respuestas reales guardadas como *fixtures* en `ingestion-worker/tests/fixtures/` | Fechas de búsqueda en `DD/MM/YYYY` (ISO da 400). `abierto` = "solicitable indefinidamente", no "abierta". ~1.400 registros/semana, ~84 % concesiones directas. Plazo a menudo solo como texto. Decisiones A–D pendientes antes de la 1.2 |
 | 2026-11-08 | 0 | **0.4** `users-service/migrations/001_init.sql` y `grants-db/migrations/001_init.sql` (esquemas de la sección 5). Ejecutor de migraciones propio: `users-service/src/migrate.js` (Node) y `common/migrate.py` (Python, lo llaman search-service e ingestion-worker al arrancar). Tests: +2 Vitest, +3 pytest | Cada `.sql` se aplica una sola vez, en orden y dentro de una transacción; quedan registrados en `schema_migrations`. Un *advisory lock* evita que search-service y el worker migren a la vez. No se usa `docker-entrypoint-initdb.d` porque solo se ejecuta con el volumen vacío y no aplicaría futuras `002_*.sql`. Añadido índice `alerts_user_id_idx` |
 | 2026-11-08 | 0 | **0.3** `/health` en users-service (comprueba users-db) y search-service (comprueba grants-db y Qdrant); `/api/health` en el gateway agrega ambos (200 si todo `ok`, 503 si algo falla). Specs OpenAPI con `@fastify/swagger` (`/openapi.json`, `/api/openapi.json`) y FastAPI. Tests: 3 Vitest por servicio Node + 3 pytest | Cada app Fastify se separa en `app.js` (`buildApp`, para `inject()`) e `index.js` (arranque). El ingestion-worker no tiene `/health`: no es un servicio REST. Timeout del gateway 5 s porque el DNS de Docker tarda ~4 s en fallar si un contenedor está parado |
 | 2026-11-06 | 0 | **0.2** `docker-compose.yml` con 7 contenedores (gateway, users-service, search-service, ingestion-worker, users-db, grants-db, qdrant), Dockerfiles y puntos de entrada mínimos (Fastify 5, FastAPI) | Solo el gateway publica puerto (8080). Postgres y Qdrant con healthcheck; los servicios esperan a que estén *healthy*. Imágenes: `node:24-alpine`, `python:3.12-slim`, `postgres:16-alpine`, `qdrant/qdrant:v1.20.0`. Los servicios Python se construyen desde la raíz para poder copiar `common/`. Rutas `/health` en la 0.3 |

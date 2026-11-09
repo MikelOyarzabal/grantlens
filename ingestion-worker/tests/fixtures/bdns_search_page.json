@@ -1,0 +1,66 @@
+{
+  "content": [
+    {
+      "id": 1142178,
+      "mrr": false,
+      "numeroConvocatoria": "940617",
+      "descripcion": "SN a la Escuela Taurina Extremeña para financiar el proyecto Fomento, formación y promoción de la tauromaquia entre jóvenes de Extremadura 2026",
+      "descripcionLeng": null,
+      "fechaRecepcion": "2026-11-08",
+      "nivel1": "LOCAL",
+      "nivel2": "DIPUTACIÓN PROV. DE CÁCERES",
+      "nivel3": "DIPUTACIÓN PROVINCIAL DE CÁCERES",
+      "codigoInvente": null
+    },
+    {
+      "id": 1142177,
+      "mrr": false,
+      "numeroConvocatoria": "940616",
+      "descripcion": "SN a la Asociación Cultural Amigos de la Pasión de Torrecilla de los Ángeles para financiar la celebración de la fiesta popular de “La pasión” en el municipio 2026",
+      "descripcionLeng": null,
+      "fechaRecepcion": "2026-11-08",
+      "nivel1": "LOCAL",
+      "nivel2": "DIPUTACIÓN PROV. DE CÁCERES",
+      "nivel3": "DIPUTACIÓN PROVINCIAL DE CÁCERES",
+      "codigoInvente": null
+    },
+    {
+      "id": 1142176,
+      "mrr": false,
+      "numeroConvocatoria": "940615",
+      "descripcion": "SN al Asociación Círculo Empresarial Cacereño para la financiación de actividades del Programa de Actuaciones en el sector empresarial 2026",
+      "descripcionLeng": null,
+      "fechaRecepcion": "2026-11-08",
+      "nivel1": "LOCAL",
+      "nivel2": "DIPUTACIÓN PROV. DE CÁCERES",
+      "nivel3": "DIPUTACIÓN PROVINCIAL DE CÁCERES",
+      "codigoInvente": null
+    }
+  ],
+  "pageable": {
+    "sort": {
+      "sorted": true,
+      "unsorted": false,
+      "empty": false
+    },
+    "pageNumber": 0,
+    "pageSize": 3,
+    "offset": 0,
+    "unpaged": false,
+    "paged": true
+  },
+  "last": false,
+  "totalElements": 1372,
+  "totalPages": 458,
+  "first": true,
+  "sort": {
+    "sorted": true,
+    "unsorted": false,
+    "empty": false
+  },
+  "numberOfElements": 3,
+  "size": 3,
+  "number": 0,
+  "empty": false,
+  "advertencia": "La reutilización de los datos del Sistema Nacional de Publicidad de Subvenciones y Ayudas Públicas está sujeta a una serie de restricciones y consideraciones legales. Consulte el aviso legal en https://www.infosubvenciones.es/bdnstrans/GE/es/avisolegal.Además, el usuario debe ser consciente que la información presentada es de naturaleza dinámica, y que los datos pueden ser sometidos a correcciones, inserciones, modificaciones y eliminaciones en momentos posteriores a su extracción. Accesos al API del sistema Nacional de Publicidad de Subvenciones y Ayudas Públicas. La Administración Presupuestaria, para salvaguardar la protección del acceso libre e irrestricto de los ciudadanos a este Portal y a su información podrá adoptar medidas restrictivas de acceso al API ante situaciones de manifiesto abuso del servicio, riesgos de seguridad, o uso fraudulento de la información descargada, de acuerdo con las buenas prácticas de gestión de datos abiertos (https://datos.gob.es/es/blog/limitaciones-la-consulta-de-una-api) establecidas por el Ministerio para la Transformación Digital y de la Función Pública."
+}
