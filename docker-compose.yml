@@ -51,7 +51,7 @@ services:
     environment:
       BDNS_CACHE_DIR: /srv/.cache/bdns
     volumes:
-      # BDNS responses cached on disk (ingestion-worker/.cache, ignored by git)
+      # BDNS responses and the embedding model, cached on disk (ignored by git)
       - ./ingestion-worker/.cache:/srv/.cache
     depends_on:
       grants-db:

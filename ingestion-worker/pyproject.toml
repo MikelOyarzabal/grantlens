@@ -1,3 +1,7 @@
 [tool.pytest.ini_options]
 pythonpath = [".", ".."]
 testpaths = ["tests"]
+filterwarnings = [
+  # In-memory Qdrant (used by the tests) ignores payload indexes; the real server uses them.
+  "ignore:Payload indexes have no effect in the local Qdrant:UserWarning",
+]

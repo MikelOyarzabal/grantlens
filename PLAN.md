@@ -186,6 +186,9 @@ CREATE TABLE grants (
   source_url         TEXT,
   boe_id             TEXT,            -- p. ej. 'BOE-B-2026-12345' si se ha enriquecido con el BOE
   full_text          TEXT,            -- extracto oficial (anuncios[].texto) sin HTML
+  text_source        TEXT             -- 003: texto embebido en Qdrant
+                     CHECK (text_source IN ('extract','fields','pdf')),
+  text_hash          TEXT,            -- 003: SHA-256 de (modelo de embeddings + texto embebido)
   raw                JSONB,           -- respuesta original de la BDNS (por eso no hace falta MongoDB)
   ai_summary         TEXT,
   ai_summary_model   TEXT,
@@ -197,7 +200,8 @@ CREATE INDEX ON grants (region);
 CREATE INDEX ON grants (status);     -- 002
 ```
 
-- Las columnas marcadas con `002` las añade la migración `grants-db/migrations/002_deadline_status.sql`.
+- Las columnas marcadas con `002` las añade la migración `grants-db/migrations/002_deadline_status.sql`, y las marcadas con `003`, `003_text_source.sql`.
+- `text_source` dice qué texto se embebió: `extract` (el extracto oficial), `fields` (título + campos estructurados, cuando no hay extracto) o `pdf` (tarea opcional 1.9). Lo escribe `chunk_embed.py` junto con `text_hash`. **La tarea 3.1 solo generará resumen IA cuando `text_source` sea `extract` o `pdf`**: con solo los campos estructurados no hay texto suficiente para un resumen fiable.
 - `status` se calcula a partir de `deadline`: `open` si `deadline >= hoy`, `closed` si `deadline < hoy`, `unknown` si no hay `deadline`. Se recalcula en cada ejecución de la ingesta, porque una convocatoria abierta se cierra sola con el paso de los días.
 - *Opcional para más adelante:* convertir `deadline_text` ("15 días hábiles desde la publicación…") en una fecha usando la fecha de publicación del extracto.
 
@@ -206,7 +210,11 @@ CREATE INDEX ON grants (status);     -- 002
 - Colección `grant_chunks`, distancia **cosine**, tamaño del vector = dimensión del modelo de embeddings (768 por defecto).
 - Un punto por fragmento de texto. Payload: `grant_id` (bdns_code), `chunk_index`, `chunk_text`, `region`, `deadline` (como timestamp, para poder filtrar por rango), `beneficiary_types`.
 - Crear índices de payload para `region`, `deadline` y `beneficiary_types`.
-- Troceado: unos 800 caracteres con 100 de solapamiento; el título va siempre en el primer fragmento. El texto que se trocea es `title` + `full_text` (el extracto oficial).
+- Troceado: unos 800 caracteres con 100 de solapamiento, cortando entre palabras; el título va siempre en el primer fragmento.
+- **Texto que se trocea** (decidido el 11 nov): una cabecera (título, ámbito, a quién va dirigida, plazo) y después:
+  - si hay extracto: el extracto oficial (`full_text`) → `text_source = 'extract'`;
+  - si no lo hay: finalidad, órgano convocante, título de las bases reguladoras e inicio del plazo, sacados de `raw` → `text_source = 'fields'`.
+- **Reindexado:** en cada carga se recalcula `text_hash`. Si cambia (p. ej. llega el extracto días después, o cambia `EMBEDDING_MODEL`), se borran todos los puntos de esa convocatoria en Qdrant y se vuelve a embeber. Si no cambia, no se toca. Como la región, los beneficiarios y el plazo van en la cabecera, un cambio en los filtros también reindexa.
 
 ---
 
@@ -384,6 +392,7 @@ INGEST_INITIAL_DAYS=30         # en la primera carga, convocatorias de los últi
 | 1.6 | search-service: `GET /grants/search` (consulta → Qdrant con filtros → unir metadatos) | lun 16 – mar 17 nov | 3 h | 1.5 |
 | 1.7 | search-service: `GET /grants/{bdns_code}` y revisar que el OpenAPI de `/docs` quede limpio | mar 17 nov | 1 h | 1.6 |
 | 1.8 | `docs/search-eval.md`: 10 consultas de prueba y medir cuántas aciertan en el top 5 | mié 18 nov | 1,5 h | 1.6 |
+| 1.9 | *Opcional:* **Texto de los PDF**. Descargar el PDF de las convocatorias sin extracto (`documentos`), sacar su texto y guardarlo con `text_source = 'pdf'`. **Se decide después de ver los resultados de la 1.8** | — | 2 h | 1.8 |
 
 **Hecho cuando:** hay al menos unos cientos de convocatorias reales cargadas y una consulta en lenguaje natural devuelve resultados razonables.
 
@@ -408,7 +417,7 @@ INGEST_INITIAL_DAYS=30         # en la primera carga, convocatorias de los últi
 
 | # | Tarea | Fecha | Duración | Depende de |
 | --- | --- | --- | --- | --- |
-| 3.1 | Elegir proveedor y modelo, crear la API key, adaptador LLM y generación de `ai_summary` en la ingesta (con límite por ejecución) | mié 2 – jue 3 dic | 3 h | 1.5 |
+| 3.1 | Elegir proveedor y modelo, crear la API key, adaptador LLM y generación de `ai_summary` en la ingesta (con límite por ejecución). **Solo para convocatorias con `text_source` = `extract` o `pdf`** | mié 2 – jue 3 dic | 3 h | 1.5 |
 | 3.2 | Mostrar el resumen en la vista Detalle con la etiqueta "Resumen generado por IA" | vie 4 dic | 1 h | 3.1, 2.6 |
 | 3.3 | Alertas: job diario + `/internal/match` y aviso en la app de las coincidencias nuevas | sáb 5 – dom 6 dic | 3 h | 2.2, 1.6 |
 | 3.4 | *Opcional:* enriquecimiento con el BOE (la BDNS ya trae el extracto; **solo si todo lo anterior funciona**) | lun 7 dic | 2 h | 1.5 |
@@ -477,6 +486,7 @@ INGEST_INITIAL_DAYS=30         # en la primera carga, convocatorias de los últi
 
 | Fecha | Fase | Qué se ha hecho | Notas |
 | --- | --- | --- | --- |
+| 2026-11-11 | 1 | **1.4** `ingestion-worker/worker/chunk_embed.py`: texto a embeber (cabecera + extracto, o cabecera + campos), troceado de 800/100 entre palabras, embeddings con `common/embeddings.py` (adaptador de `sentence-transformers`, lo reutilizará search-service) y colección `grant_chunks` en Qdrant con índices `grant_id`, `region`, `beneficiary_types` y `deadline`. Migración `003_text_source.sql` (`text_source`, `text_hash`): solo se reindexa si cambia el hash, borrando antes los puntos viejos. Tarea opcional 1.9 (PDF) añadida. +8 tests (42 en el worker), uno de reindexado cuando llega el extracto | Carga real: **344 convocatorias → 549 fragmentos** de 768 dimensiones en 1 min; segunda pasada: 0 reindexadas en 8 s. 307 con `fields` y 37 con `extract`. Imagen del worker con torch de CPU: 2,1 GB; el modelo (~1,1 GB) se guarda en `ingestion-worker/.cache/`. Búsquedas de prueba razonables. Para la 1.6: agrupar los fragmentos por convocatoria, porque una puede salir varias veces |
 | 2026-11-11 | 1 | **1.3** `ingestion-worker/worker/normalize.py`: detalle BDNS → `GrantRecord` (modelo Pydantic en `common/models.py`), región NUTS → comunidad o `España`, beneficiarios → 5 valores fijos, HTML del extracto → texto, `status` según `deadline`; upsert por `bdns_code` sin tocar `ai_summary*` y `refresh_statuses()`. Comando `python -m worker.normalize --days 7`. +21 tests pytest (34 en el worker) | Carga real de 7 días: **344 convocatorias** en grants-db (143 open, 5 closed, 196 unknown). Repetir la carga no duplica filas y conserva `ai_summary`. **Hallazgo:** solo el 11–22 % trae extracto, porque la BDNS lo añade días después; `bdns.py` vuelve a pedir el detalle sin extracto tras 1 día. Beneficiarios: `persona_fisica`, `asociacion`, `pyme_autonomo`, `gran_empresa`, `sin_especificar` (la BDNS junta pyme y autónomo) |
 | 2026-11-09 | 1 | **1.2** `ingestion-worker/worker/bdns.py`: lista paginada, prefiltro por título, detalle y filtro por `tipoConvocatoria`; 1 pet./s, reintentos con *backoff* (2 s, 4 s) en 429/5xx y caché en disco (`ingestion-worker/.cache/`, montada en el contenedor). Migración `002_deadline_status.sql` aplicada. 13 tests pytest con *fixtures* reales | Prueba real de 7 días: 1.701 en la lista, 826 descartadas por título, 875 detalles, **381 competitivas**, 0 fallos, 14,5 min. Muestra de 40 descartadas por título: 1 era competitiva (≈2,5 %, se pierden unas 20 de 400; aceptable). Estimación para 30 días: ~3.700 detalles, ~1 h |
 | 2026-11-09 | 1 | **Decisiones tras la 1.1** (A–D) | A: solo concurrencia competitiva, prefiltro por título, 30 días (7 en desarrollo), 1 pet./s y caché. B: migración 002 con `deadline_text` y `status`. C: `full_text` = extracto de `anuncios[].texto`; BOE (3.4) pasa a opcional. D: `region` = comunidad autónoma o `España`, y el filtro por región incluye `España`. `max_amount_eur` siempre NULL |
