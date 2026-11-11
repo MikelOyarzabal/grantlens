@@ -70,13 +70,21 @@ Other useful fields: `tipoConvocatoria`, `textInicio` / `textFin` (free-text app
 
 Beneficiary type catalog (`/beneficiarios`):
 
-| id | BDNS value | Who it is in GrantLens terms |
-| --- | --- | --- |
-| 1 | PERSONAS FÍSICAS QUE NO DESARROLLAN ACTIVIDAD ECONÓMICA | individuals, students |
-| 2 | PERSONAS JURÍDICAS QUE NO DESARROLLAN ACTIVIDAD ECONÓMICA | associations, foundations, non-profits |
-| 3 | PYME Y PERSONAS FÍSICAS QUE DESARROLLAN ACTIVIDAD ECONÓMICA | SMEs and self-employed |
-| 4 | GRAN EMPRESA | large companies |
-| 5 | SIN INFORMACION ESPECIFICA | not specified |
+| id | BDNS value | Who it is in GrantLens terms | Stored as (task 1.3) |
+| --- | --- | --- | --- |
+| 1 | PERSONAS FÍSICAS QUE NO DESARROLLAN ACTIVIDAD ECONÓMICA | individuals, students | `persona_fisica` |
+| 2 | PERSONAS JURÍDICAS QUE NO DESARROLLAN ACTIVIDAD ECONÓMICA | associations, foundations, non-profits | `asociacion` |
+| 3 | PYME Y PERSONAS FÍSICAS QUE DESARROLLAN ACTIVIDAD ECONÓMICA | SMEs and self-employed | `pyme_autonomo` |
+| 4 | GRAN EMPRESA | large companies | `gran_empresa` |
+| 5 | SIN INFORMACION ESPECIFICA | not specified | `sin_especificar` |
+
+The BDNS puts SMEs and the self-employed in one category, so `profiles.beneficiary_type`
+should use these same five values (the plan's examples listed `pyme` and `autonomo` separately).
+
+Region mapping (task 1.3, `worker/normalize.py`): the first four characters of the NUTS code
+give the community (`ES212 - Gipuzkoa` → `ES21` → País Vasco). `ES3` and `ES7` are NUTS 1
+codes with a single community (Madrid, Canarias). Everything else (`ES - ESPAÑA`, `ES2 - NORESTE`,
+`XXXX - TODO EL MUNDO`, several communities, no region) becomes `España`.
 
 ### Findings that affect the plan
 
@@ -99,6 +107,16 @@ Beneficiary type catalog (`/beneficiarios`):
 6. **Full text is in the BDNS itself.** The `anuncios[].texto` field holds the official extract
    (beneficiaries, purpose, amount, deadline), which is exactly what embeddings and the LLM summary
    need. The BOE enrichment (task 3.4) is therefore less necessary than the plan assumed.
+
+7. **Most competitive calls have no extract text** (found in task 1.3). Of the 382 competitive
+   calls received 2–9 Nov 2026, only **84 (22 %)** have `anuncios[].texto`; the other 298 have
+   their text only in the attached PDF (`documentos`). Without an extract, the only text
+   available is the title plus the structured fields (purpose, beneficiaries, issuing body,
+   regulatory bases, `textInicio` / `textFin`).
+   The extract is **added days later**, once the bulletin publishes it: it was present in 2 % of
+   the calls fetched 0–2 days after reception, 17 % at 3–5 days and 42 % at 6 or more days.
+   So the client fetches a cached detail again if it has no extract and is more than one day
+   old (`DETAIL_WITHOUT_EXTRACT_TTL` in `worker/bdns.py`).
 
 ### Decisions (agreed 2026-11-09)
 

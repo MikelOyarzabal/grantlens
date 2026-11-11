@@ -136,7 +136,7 @@ CREATE TABLE users (
 CREATE TABLE profiles (
   user_id          UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   region           TEXT,              -- p. ej. 'País Vasco'
-  beneficiary_type TEXT,              -- 'persona_fisica' | 'pyme' | 'autonomo' | 'asociacion' | ...
+  beneficiary_type TEXT,              -- 'persona_fisica' | 'asociacion' | 'pyme_autonomo' | 'gran_empresa' (los de la BDNS, ver docs/architecture.md)
   age_range        TEXT,
   interests        TEXT[] DEFAULT '{}',
   language         TEXT DEFAULT 'es'
@@ -477,6 +477,7 @@ INGEST_INITIAL_DAYS=30         # en la primera carga, convocatorias de los últi
 
 | Fecha | Fase | Qué se ha hecho | Notas |
 | --- | --- | --- | --- |
+| 2026-11-11 | 1 | **1.3** `ingestion-worker/worker/normalize.py`: detalle BDNS → `GrantRecord` (modelo Pydantic en `common/models.py`), región NUTS → comunidad o `España`, beneficiarios → 5 valores fijos, HTML del extracto → texto, `status` según `deadline`; upsert por `bdns_code` sin tocar `ai_summary*` y `refresh_statuses()`. Comando `python -m worker.normalize --days 7`. +21 tests pytest (34 en el worker) | Carga real de 7 días: **344 convocatorias** en grants-db (143 open, 5 closed, 196 unknown). Repetir la carga no duplica filas y conserva `ai_summary`. **Hallazgo:** solo el 11–22 % trae extracto, porque la BDNS lo añade días después; `bdns.py` vuelve a pedir el detalle sin extracto tras 1 día. Beneficiarios: `persona_fisica`, `asociacion`, `pyme_autonomo`, `gran_empresa`, `sin_especificar` (la BDNS junta pyme y autónomo) |
 | 2026-11-09 | 1 | **1.2** `ingestion-worker/worker/bdns.py`: lista paginada, prefiltro por título, detalle y filtro por `tipoConvocatoria`; 1 pet./s, reintentos con *backoff* (2 s, 4 s) en 429/5xx y caché en disco (`ingestion-worker/.cache/`, montada en el contenedor). Migración `002_deadline_status.sql` aplicada. 13 tests pytest con *fixtures* reales | Prueba real de 7 días: 1.701 en la lista, 826 descartadas por título, 875 detalles, **381 competitivas**, 0 fallos, 14,5 min. Muestra de 40 descartadas por título: 1 era competitiva (≈2,5 %, se pierden unas 20 de 400; aceptable). Estimación para 30 días: ~3.700 detalles, ~1 h |
 | 2026-11-09 | 1 | **Decisiones tras la 1.1** (A–D) | A: solo concurrencia competitiva, prefiltro por título, 30 días (7 en desarrollo), 1 pet./s y caché. B: migración 002 con `deadline_text` y `status`. C: `full_text` = extracto de `anuncios[].texto`; BOE (3.4) pasa a opcional. D: `region` = comunidad autónoma o `España`, y el filtro por región incluye `España`. `max_amount_eur` siempre NULL |
 | 2026-11-09 | 1 | **1.1** API de la BDNS revisada con su spec OpenAPI real y llamadas de prueba; documentado en `docs/architecture.md` (endpoints, parámetros, mapeo a `grants`). 3 respuestas reales guardadas como *fixtures* en `ingestion-worker/tests/fixtures/` | Fechas de búsqueda en `DD/MM/YYYY` (ISO da 400). `abierto` = "solicitable indefinidamente", no "abierta". ~1.400 registros/semana, ~84 % concesiones directas. Plazo a menudo solo como texto. Decisiones A–D pendientes antes de la 1.2 |

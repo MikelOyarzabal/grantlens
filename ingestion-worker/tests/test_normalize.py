@@ -1,0 +1,118 @@
+"""Tests for mapping BDNS details to grants rows, using real saved responses."""
+
+import json
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from worker.normalize import (
+    UPSERT_SQL,
+    compute_status,
+    map_beneficiaries,
+    map_region,
+    strip_html,
+    to_record,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures"
+COMPETITIVE = json.loads((FIXTURES / "bdns_detail_competitive.json").read_text(encoding="utf-8"))
+DIRECT = json.loads((FIXTURES / "bdns_detail_direct.json").read_text(encoding="utf-8"))
+TODAY = date(2026, 11, 11)
+
+
+def regions(*names):
+    return [{"descripcion": n} for n in names]
+
+
+def test_competitive_grant_is_mapped():
+    record = to_record(COMPETITIVE, today=TODAY)
+
+    assert record.bdns_code == "939853"
+    assert record.title.startswith("Resolución 1763/2026")
+    assert record.region == "La Rioja"  # ES23 - LA RIOJA
+    assert record.source_url == "https://www.infosubvenciones.es/bdnstrans/GE/es/convocatoria/939853"
+    assert record.max_amount_eur is None
+    assert record.raw == COMPETITIVE  # original response kept, NUTS codes included
+    assert record.issuing_body == "UNIVERSIDAD DE LA RIOJA"  # nivel3 is null -> nivel2
+
+
+def test_deadline_text_and_status_when_bdns_gives_no_date():
+    record = to_record(COMPETITIVE, today=TODAY)
+
+    assert record.deadline is None
+    assert record.deadline_text.startswith("15 días naturales")
+    assert record.status == "unknown"
+
+
+def test_full_text_is_the_extract_without_html():
+    text = to_record(COMPETITIVE, today=TODAY).full_text
+
+    assert text.startswith("Primero. Beneficiarios.")
+    assert "<p>" not in text and "</p>" not in text
+
+
+def test_grant_without_extract_has_no_full_text():
+    record = to_record(DIRECT, today=TODAY)
+
+    assert record.full_text is None
+    assert record.issuing_body == "DIPUTACIÓN PROVINCIAL DE CÁCERES"
+    assert record.budget_eur == 20000
+
+
+def test_deadline_date_gives_open_or_closed():
+    detail = {**DIRECT, "fechaFinSolicitud": "2026-11-30", "textFin": "30 de noviembre"}
+
+    assert to_record(detail, today=TODAY).status == "open"
+    assert to_record(detail, today=date(2026, 12, 1)).status == "closed"
+    assert to_record(detail, today=TODAY).deadline_text is None  # only kept when there is no date
+
+
+@pytest.mark.parametrize(
+    "names, expected",
+    [
+        (["ES21 - PAÍS VASCO"], "País Vasco"),
+        (["ES212 - Gipuzkoa"], "País Vasco"),  # province -> its community
+        (["ES243 - Zaragoza"], "Aragón"),
+        (["ES3 - COMUNIDAD DE MADRID"], "Comunidad de Madrid"),  # NUTS 1 with one community
+        (["ES705 - Gran Canaria"], "Canarias"),
+        (["ES - ESPAÑA "], "España"),
+        (["ES2 - NORESTE"], "España"),  # NUTS 1 with several communities
+        (["XXXX - TODO EL MUNDO"], "España"),
+        (["ES511 - Barcelona", "ES514 - Tarragona"], "Cataluña"),  # two provinces, one community
+        (["ES511 - Barcelona", "ES30 - COMUNIDAD DE MADRID"], "España"),  # several communities
+        ([], "España"),
+    ],
+)
+def test_map_region(names, expected):
+    assert map_region(regions(*names)) == expected
+
+
+def test_map_beneficiaries():
+    types = [
+        {"descripcion": "PERSONAS FÍSICAS QUE NO DESARROLLAN ACTIVIDAD ECONÓMICA"},
+        {"descripcion": "PERSONAS JURÍDICAS QUE NO DESARROLLAN ACTIVIDAD ECONÓMICA"},
+        {"descripcion": "PYME Y PERSONAS FÍSICAS QUE DESARROLLAN ACTIVIDAD ECONÓMICA"},
+        {"descripcion": "GRAN EMPRESA"},
+        {"descripcion": "SIN INFORMACION ESPECIFICA"},
+    ]
+    assert map_beneficiaries(types) == [
+        "persona_fisica", "asociacion", "pyme_autonomo", "gran_empresa", "sin_especificar",
+    ]  # fmt: skip
+
+
+def test_strip_html_handles_entities_and_word_bullets():
+    assert strip_html("<p>Plazo: 15&nbsp;d&iacute;as</p><p>&#61623; Requisito</p>") == (
+        "Plazo: 15 días\n• Requisito"
+    )
+    assert strip_html("") is None
+
+
+def test_compute_status():
+    assert compute_status(None, TODAY) == "unknown"
+    assert compute_status(TODAY, TODAY) == "open"  # the last day still counts
+
+
+def test_upsert_never_overwrites_ai_summary():
+    assert "ON CONFLICT (bdns_code) DO UPDATE" in UPSERT_SQL
+    assert "ai_summary" not in UPSERT_SQL

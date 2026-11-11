@@ -33,7 +33,10 @@ log = logging.getLogger(__name__)
 DEFAULT_BASE_URL = "https://www.infosubvenciones.es/bdnstrans/api"
 PAGE_SIZE = 1000
 LIST_CACHE_TTL = 12 * 3600  # list pages change as new grants arrive
-DETAIL_CACHE_TTL = 7 * 24 * 3600  # details rarely change
+DETAIL_CACHE_TTL = 7 * 24 * 3600  # details rarely change...
+# ...except that the official extract (anuncios) is usually added days after the grant
+# appears, so a cached detail without an extract is fetched again after one day.
+DETAIL_WITHOUT_EXTRACT_TTL = 24 * 3600
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 # Titles of grants given directly to a named entity, which a user cannot apply for.
@@ -58,6 +61,10 @@ def looks_like_direct_grant(title: str) -> bool:
 
 def is_competitive(detail: dict) -> bool:
     return (detail.get("tipoConvocatoria") or "").startswith("Concurrencia")
+
+
+def has_extract(detail: dict | None) -> bool:
+    return bool(detail) and any(a.get("texto") for a in detail.get("anuncios") or [])
 
 
 def bdns_date(day: date) -> str:
@@ -128,7 +135,13 @@ class BdnsClient:
     def get_detail(self, bdns_code: str) -> dict | None:
         """Full grant record, or None if the BDNS does not know the code."""
         params = {"vpd": "GE", "numConv": bdns_code}
-        return self._get("/convocatorias", params, f"detail-{bdns_code}", DETAIL_CACHE_TTL)
+        name = f"detail-{bdns_code}"
+        hit, data = self._cache_read(name, DETAIL_CACHE_TTL)
+        if hit and (has_extract(data) or self._cache_age(name) < DETAIL_WITHOUT_EXTRACT_TTL):
+            return data
+        data = self._fetch("/convocatorias", params)
+        self._cache_write(name, data)
+        return data
 
     def fetch_competitive_grants(self, days: int, today: date | None = None) -> Iterator[dict]:
         """Details of the competitive calls received in the last `days` days."""
@@ -211,6 +224,9 @@ class BdnsClient:
         if not path.exists() or time.time() - path.stat().st_mtime > ttl:
             return False, None
         return True, json.loads(path.read_text(encoding="utf-8"))
+
+    def _cache_age(self, name: str) -> float:
+        return time.time() - (self.cache_dir / f"{name}.json").stat().st_mtime
 
     def _cache_write(self, name: str, data: dict | None) -> None:
         if self.cache_dir is None:
