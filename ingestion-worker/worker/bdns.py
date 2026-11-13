@@ -137,7 +137,10 @@ class BdnsClient:
         params = {"vpd": "GE", "numConv": bdns_code}
         name = f"detail-{bdns_code}"
         hit, data = self._cache_read(name, DETAIL_CACHE_TTL)
-        if hit and (has_extract(data) or self._cache_age(name) < DETAIL_WITHOUT_EXTRACT_TTL):
+        # Only competitive calls without an extract are worth asking for again:
+        # direct grants are discarded anyway, and a 204 (unknown code) stays unknown.
+        waiting_for_extract = data is not None and is_competitive(data) and not has_extract(data)
+        if hit and (not waiting_for_extract or self._cache_age(name) < DETAIL_WITHOUT_EXTRACT_TTL):
             return data
         data = self._fetch("/convocatorias", params)
         self._cache_write(name, data)

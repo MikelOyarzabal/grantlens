@@ -127,22 +127,24 @@ def test_cache_avoids_second_request(tmp_path):
     assert (tmp_path / "detail-939853.json").exists()
 
 
-def test_cached_detail_without_extract_is_refetched_after_one_day(tmp_path):
+def test_only_competitive_details_without_extract_are_refetched_after_one_day(tmp_path):
     import os
     import time
 
-    fake = FakeBdns(details={"940617": DIRECT, "939853": COMPETITIVE})
-    make_client(fake, cache_dir=tmp_path).get_detail("940617")  # no extract
-    make_client(fake, cache_dir=tmp_path).get_detail("939853")  # has an extract
+    waiting = {**COMPETITIVE, "codigoBDNS": "111111", "anuncios": []}  # competitive, no extract yet
+    fake = FakeBdns(details={"940617": DIRECT, "939853": COMPETITIVE, "111111": waiting})
+    codes = ["940617", "939853", "111111"]  # direct / competitive with extract / waiting
+    for code in codes:
+        make_client(fake, cache_dir=tmp_path).get_detail(code)
     two_days_ago = time.time() - 2 * 24 * 3600
-    for name in ("detail-940617.json", "detail-939853.json"):
-        os.utime(tmp_path / name, (two_days_ago, two_days_ago))
+    for code in codes:
+        os.utime(tmp_path / f"detail-{code}.json", (two_days_ago, two_days_ago))
 
-    make_client(fake, cache_dir=tmp_path).get_detail("940617")
-    make_client(fake, cache_dir=tmp_path).get_detail("939853")
+    for code in codes:
+        make_client(fake, cache_dir=tmp_path).get_detail(code)
 
-    codes = [r.url.params["numConv"] for r in fake.requests]
-    assert codes == ["940617", "939853", "940617"]  # only the one without extract again
+    requested = [r.url.params["numConv"] for r in fake.requests]
+    assert requested == codes + ["111111"]  # only the competitive call still waiting for its extract
 
 
 def test_throttle_waits_between_requests():
