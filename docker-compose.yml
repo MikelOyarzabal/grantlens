@@ -37,6 +37,9 @@ services:
     build:
       context: .
       dockerfile: search-service/Dockerfile
+    volumes:
+      # Same embedding model as the ingestion worker; reuse its download instead of fetching it again
+      - ./ingestion-worker/.cache/huggingface:/srv/.cache/huggingface
     depends_on:
       grants-db:
         condition: service_healthy

@@ -16,6 +16,32 @@ BeneficiaryType = Literal[
     "sin_especificar",  # BDNS: "SIN INFORMACION ESPECIFICA"
 ]
 
+# Values stored in grants.region: one autonomous community, or "España" for national grants
+# (and for grants that cover several communities). Must match COMMUNITIES in worker/normalize.py.
+Region = Literal[
+    "España",
+    "Andalucía",
+    "Aragón",
+    "Asturias",
+    "Canarias",
+    "Cantabria",
+    "Castilla y León",
+    "Castilla-La Mancha",
+    "Cataluña",
+    "Ceuta",
+    "Comunidad de Madrid",
+    "Comunidad Valenciana",
+    "Extremadura",
+    "Galicia",
+    "Islas Baleares",
+    "La Rioja",
+    "Melilla",
+    "Navarra",
+    "País Vasco",
+    "Región de Murcia",
+]
+NATIONAL: Region = "España"
+
 
 class GrantRecord(BaseModel):
     """One row of the grants table, as written by the ingestion worker."""

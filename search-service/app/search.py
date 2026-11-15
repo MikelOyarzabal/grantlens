@@ -1,0 +1,116 @@
+"""Semantic search: query text -> embedding -> Qdrant (with filters) -> best chunk per grant.
+
+The collection is written by ingestion-worker/worker/chunk_embed.py: one point per text chunk,
+with payload grant_id, chunk_text, region, beneficiary_types and deadline (UTC timestamp).
+
+Filters are inclusive on purpose, so that a filter never hides a grant that may apply:
+- region: that community AND national grants ('España'), which apply everywhere.
+- beneficiary: that type AND grants whose beneficiaries the BDNS does not specify.
+- deadline_after: deadline on or after that day AND grants with no deadline date
+  (the BDNS often gives the deadline only as text, e.g. "15 días hábiles...").
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass
+from datetime import date, datetime, time, timezone
+from functools import lru_cache
+
+from qdrant_client import QdrantClient
+from qdrant_client import models as qm
+
+from common.embeddings import Embedder, SentenceTransformerEmbedder
+from common.models import NATIONAL
+
+COLLECTION = "grant_chunks"
+UNSPECIFIED_BENEFICIARY = "sin_especificar"
+SNIPPET_LENGTH = 300
+
+
+@dataclass
+class Filters:
+    region: str | None = None
+    beneficiary: str | None = None
+    deadline_after: date | None = None
+
+
+@dataclass
+class Hit:
+    """The best matching chunk of one grant."""
+
+    bdns_code: str
+    score: float
+    chunk_text: str
+
+
+# ---------- dependencies (created once, replaced in tests) ----------
+
+
+@lru_cache
+def get_qdrant() -> QdrantClient:
+    return QdrantClient(url=os.environ["QDRANT_URL"])
+
+
+@lru_cache
+def get_embedder() -> Embedder:
+    # Must be the same model the ingestion worker used (EMBEDDING_MODEL), or vectors won't match.
+    return SentenceTransformerEmbedder()
+
+
+# ---------- search ----------
+
+
+def _timestamp(day: date) -> int:
+    # Same convention as chunk_embed.py: midnight UTC of that day.
+    return int(datetime.combine(day, time(), tzinfo=timezone.utc).timestamp())
+
+
+def build_filter(filters: Filters) -> qm.Filter | None:
+    must: list[qm.Condition] = []
+    if filters.region:
+        must.append(qm.FieldCondition(key="region", match=qm.MatchAny(any=[filters.region, NATIONAL])))
+    if filters.beneficiary:
+        must.append(
+            qm.FieldCondition(
+                key="beneficiary_types",
+                match=qm.MatchAny(any=[filters.beneficiary, UNSPECIFIED_BENEFICIARY]),
+            )
+        )
+    if filters.deadline_after:
+        must.append(
+            qm.Filter(
+                should=[
+                    qm.FieldCondition(key="deadline", range=qm.Range(gte=_timestamp(filters.deadline_after))),
+                    qm.IsNullCondition(is_null=qm.PayloadField(key="deadline")),
+                ]
+            )
+        )
+    return qm.Filter(must=must) if must else None
+
+
+def search_chunks(qdrant: QdrantClient, vector: list[float], filters: Filters, limit: int) -> list[Hit]:
+    """Best `limit` grants for the vector, one hit each (a grant has several chunks)."""
+    result = qdrant.query_points_groups(
+        COLLECTION,
+        group_by="grant_id",  # Qdrant groups the chunks by grant and keeps the best one
+        query=vector,
+        query_filter=build_filter(filters),
+        limit=limit,
+        group_size=1,
+        with_payload=["chunk_text"],
+    )
+    return [
+        Hit(bdns_code=str(group.id), score=group.hits[0].score, chunk_text=group.hits[0].payload["chunk_text"])
+        for group in result.groups
+    ]
+
+
+def make_snippet(text: str, length: int = SNIPPET_LENGTH) -> str:
+    """The chunk on one line, cut at a word boundary."""
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= length:
+        return text
+    cut = text.rfind(" ", 0, length)
+    return text[: cut if cut > 0 else length] + "…"

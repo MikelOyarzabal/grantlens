@@ -116,3 +116,12 @@ def test_compute_status():
 def test_upsert_never_overwrites_ai_summary():
     assert "ON CONFLICT (bdns_code) DO UPDATE" in UPSERT_SQL
     assert "ai_summary" not in UPSERT_SQL
+
+
+def test_communities_match_the_shared_region_list():
+    from typing import get_args
+
+    from common.models import Region
+    from worker.normalize import COMMUNITIES, NATIONAL
+
+    assert set(COMMUNITIES.values()) | {NATIONAL} == set(get_args(Region))
