@@ -3,8 +3,10 @@
 - `to_record(detail)` turns one BDNS detail (see docs/architecture.md) into a GrantRecord.
 - `save_grants(conn, records)` upserts them by bdns_code.
 - `refresh_statuses(conn)` recomputes open/closed/unknown, since grants close over time.
+  'cancelled' is never changed by it.
 
 Load the last week into grants-db:  python -m worker.normalize --days 7
+Re-map the grants already stored (after changing the mapping):  python -m worker.normalize --from-db
 """
 
 from __future__ import annotations
@@ -115,7 +117,22 @@ def map_beneficiaries(types: list[dict]) -> list[BeneficiaryType]:
     return result
 
 
-def compute_status(deadline: date | None, today: date) -> GrantStatus:
+# The BDNS has no "cancelled" field. A cancelled grant is renamed "ANULADA ..." (Catalan:
+# "ANUL·LADA"), or gets an announcement that "deja sin efecto" / "anula" the call. Only titles
+# are checked: extract texts say things like "siendo anuladas las restantes [solicitudes]".
+_CANCELLED_TITLE = re.compile(r"\bANUL(L)?AD[AO]S?\b")
+_CANCELLED_ANNOUNCEMENT = re.compile(r"DEJA(N)? SIN EFECTO|\bANULA\b|\bANULACION\b")
+
+
+def is_cancelled(detail: dict) -> bool:
+    if _CANCELLED_TITLE.search(_plain(detail.get("descripcion") or "")):
+        return True
+    return any(_CANCELLED_ANNOUNCEMENT.search(_plain(a.get("titulo") or "")) for a in detail.get("anuncios") or [])
+
+
+def compute_status(deadline: date | None, today: date, cancelled: bool = False) -> GrantStatus:
+    if cancelled:
+        return "cancelled"
     if deadline is None:
         return "unknown"
     return "open" if deadline >= today else "closed"
@@ -141,7 +158,7 @@ def to_record(detail: dict, today: date | None = None) -> GrantRecord:
         open_date=_parse_date(detail.get("fechaInicioSolicitud")),
         deadline=deadline,
         deadline_text=None if deadline else _clean(detail.get("textFin")),
-        status=compute_status(deadline, today),
+        status=compute_status(deadline, today, is_cancelled(detail)),
         source_url=SOURCE_URL.format(code=code),
         boe_id=boe_ids[0] if boe_ids else None,
         full_text="\n\n".join(e for e in extracts if e) or None,
@@ -173,7 +190,7 @@ UPDATE grants SET status = CASE
     WHEN deadline < %(today)s THEN 'closed'
     ELSE 'open'
   END
-WHERE status <> CASE
+WHERE status <> 'cancelled' AND status <> CASE
     WHEN deadline IS NULL THEN 'unknown'
     WHEN deadline < %(today)s THEN 'closed'
     ELSE 'open'
@@ -200,14 +217,27 @@ def refresh_statuses(conn: psycopg.Connection, today: date | None = None) -> int
         return cur.rowcount
 
 
+def renormalize_stored(conn: psycopg.Connection) -> int:
+    """Map again every grant from its stored BDNS response (grants.raw), without calling the BDNS."""
+    raws = [row[0] for row in conn.execute("SELECT raw FROM grants ORDER BY bdns_code").fetchall()]
+    return save_grants(conn, (to_record(raw) for raw in raws))
+
+
 def main() -> None:
     from worker.bdns import client_from_env
 
     parser = argparse.ArgumentParser(description="Download BDNS grants and save them in grants-db.")
     parser.add_argument("--days", type=int, default=int(os.environ.get("INGEST_INITIAL_DAYS", 7)))
+    parser.add_argument("--from-db", action="store_true", help="re-map the stored grants (no BDNS calls)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
+
+    if args.from_db:
+        with psycopg.connect(os.environ["GRANTS_DB_URL"]) as conn:
+            saved = renormalize_stored(conn)
+        log.info("Re-mapped %s stored grants", saved)
+        return
 
     client = client_from_env()
     records = (to_record(d) for d in client.fetch_competitive_grants(args.days))

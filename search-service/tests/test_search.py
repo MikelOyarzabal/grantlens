@@ -9,19 +9,23 @@ from qdrant_client import models as qm
 
 from app import db, search
 from app.main import app
-from app.search import Filters, build_filter, make_snippet, search_chunks
+from app.search import Filters, build_filter, effective_deadline_after, make_snippet, search_chunks
+
+# Fixed dates far from today, so the tests keep working as time passes.
+OPEN = date(2099, 12, 1)
+CLOSED = date(2020, 10, 1)
 
 # 3-dimensional "embeddings": each topic points in its own direction.
 TOPICS = {"erasmus": [1.0, 0.0, 0.0], "empresa": [0.0, 1.0, 0.0], "cultura": [0.0, 0.0, 1.0]}
 
 # (bdns_code, chunk_index, topic vector, region, beneficiary_types, deadline)
 CHUNKS = [
-    ("100", 0, [0.9, 0.1, 0.0], "País Vasco", ["persona_fisica"], date(2026, 12, 1)),
-    ("100", 1, [0.95, 0.05, 0.0], "País Vasco", ["persona_fisica"], date(2026, 12, 1)),  # same grant
+    ("100", 0, [0.9, 0.1, 0.0], "País Vasco", ["persona_fisica"], OPEN),
+    ("100", 1, [0.95, 0.05, 0.0], "País Vasco", ["persona_fisica"], OPEN),  # same grant
     ("200", 0, [0.8, 0.2, 0.0], "España", ["persona_fisica"], None),  # national, no deadline date
-    ("300", 0, [0.85, 0.15, 0.0], "Cataluña", ["persona_fisica"], date(2026, 12, 1)),
-    ("400", 0, [0.7, 0.3, 0.0], "País Vasco", ["pyme_autonomo"], date(2026, 10, 1)),  # closed
-    ("500", 0, [0.6, 0.4, 0.0], "País Vasco", ["sin_especificar"], date(2026, 12, 1)),
+    ("300", 0, [0.85, 0.15, 0.0], "Cataluña", ["persona_fisica"], OPEN),
+    ("400", 0, [0.7, 0.3, 0.0], "País Vasco", ["pyme_autonomo"], CLOSED),  # closed
+    ("500", 0, [0.6, 0.4, 0.0], "País Vasco", ["sin_especificar"], OPEN),
 ]
 
 GRANTS = {
@@ -76,6 +80,7 @@ def client(qdrant, monkeypatch):
     app.dependency_overrides[search.get_qdrant] = lambda: qdrant
     app.dependency_overrides[search.get_embedder] = FakeEmbedder
     app.dependency_overrides[db.get_conn] = lambda: None
+    monkeypatch.setattr(db, "cancelled_codes", lambda conn: [])
     monkeypatch.setattr(db, "load_grants", lambda conn, codes: {c: GRANTS[c] for c in codes if c in GRANTS})
     yield TestClient(app)
     app.dependency_overrides.clear()
@@ -105,7 +110,19 @@ def test_deadline_filter_keeps_grants_without_a_deadline_date(qdrant):
 
 
 def test_deadline_filter_includes_that_day(qdrant):
-    assert "100" in codes(qdrant, deadline_after=date(2026, 12, 1))
+    assert "100" in codes(qdrant, deadline_after=OPEN)
+
+
+def test_excluded_codes_are_never_returned(qdrant):
+    assert codes(qdrant, exclude_codes=["100", "300"]) == ["200", "400", "500"]
+
+
+def test_closed_grants_are_hidden_unless_asked_for():
+    today = date(2026, 11, 15)
+    assert effective_deadline_after(None, include_closed=False, today=today) == today
+    assert effective_deadline_after(date(2026, 1, 1), include_closed=False, today=today) == today
+    assert effective_deadline_after(date(2027, 1, 1), include_closed=False, today=today) == date(2027, 1, 1)
+    assert effective_deadline_after(None, include_closed=True, today=today) is None
 
 
 def test_no_filters_means_no_qdrant_filter():
@@ -128,7 +145,7 @@ def test_search_endpoint_returns_the_documented_format(client):
         "title": "Convocatoria 100",
         "issuing_body": "Organismo",
         "region": "País Vasco",
-        "deadline": "2026-12-01",
+        "deadline": "2099-12-01",
         "status": "open",
         "score": pytest.approx(0.9986, abs=1e-4),
         "snippet": "Texto 100-1",
@@ -141,6 +158,21 @@ def test_grants_missing_in_the_database_are_skipped(client, monkeypatch):
     monkeypatch.setattr(db, "load_grants", lambda conn, codes: {"300": GRANTS["300"]})
     res = client.get("/grants/search", params={"q": "erasmus"})
     assert [r["bdns_code"] for r in res.json()["results"]] == ["300"]
+
+
+def test_endpoint_hides_closed_grants_by_default(client):
+    def found(**params):
+        res = client.get("/grants/search", params={"q": "erasmus", **params})
+        return [r["bdns_code"] for r in res.json()["results"]]
+
+    assert found() == ["100", "300", "200", "500"]  # 400 is closed; 200 has no deadline date and stays
+    assert "400" in found(include_closed="true")
+
+
+def test_endpoint_never_returns_cancelled_grants(client, monkeypatch):
+    monkeypatch.setattr(db, "cancelled_codes", lambda conn: ["100"])
+    res = client.get("/grants/search", params={"q": "erasmus", "include_closed": "true"})
+    assert "100" not in [r["bdns_code"] for r in res.json()["results"]]
 
 
 @pytest.mark.parametrize(
@@ -156,5 +188,5 @@ def test_invalid_parameters_use_the_common_error_format(client, params):
 def test_search_is_in_openapi(client):
     spec = client.get("/openapi.json").json()
     operation = spec["paths"]["/grants/search"]["get"]
-    assert {p["name"] for p in operation["parameters"]} == {"q", "region", "beneficiary", "deadline_after", "limit"}
+    assert {p["name"] for p in operation["parameters"]} == {"q", "region", "beneficiary", "deadline_after", "include_closed", "limit"}
     assert "ErrorResponse" in operation["responses"]["422"]["content"]["application/json"]["schema"]["$ref"]

@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-GrantStatus = Literal["open", "closed", "unknown"]
+GrantStatus = Literal["open", "closed", "unknown", "cancelled"]
 
 # Values stored in grants.beneficiary_types (mapped from the 5 BDNS categories).
 BeneficiaryType = Literal[

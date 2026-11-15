@@ -181,8 +181,8 @@ CREATE TABLE grants (
   open_date          DATE,
   deadline           DATE,            -- NULL si la BDNS solo da el plazo en texto
   deadline_text      TEXT,            -- 002: plazo en texto de la BDNS (textFin)
-  status             TEXT NOT NULL DEFAULT 'unknown'   -- 002
-                     CHECK (status IN ('open','closed','unknown')),
+  status             TEXT NOT NULL DEFAULT 'unknown'   -- 002 (+ 'cancelled' en 004)
+                     CHECK (status IN ('open','closed','unknown','cancelled')),
   source_url         TEXT,
   boe_id             TEXT,            -- p. ej. 'BOE-B-2026-12345' si se ha enriquecido con el BOE
   full_text          TEXT,            -- extracto oficial (anuncios[].texto) sin HTML
@@ -200,9 +200,10 @@ CREATE INDEX ON grants (region);
 CREATE INDEX ON grants (status);     -- 002
 ```
 
-- Las columnas marcadas con `002` las añade la migración `grants-db/migrations/002_deadline_status.sql`, y las marcadas con `003`, `003_text_source.sql`.
+- Las columnas marcadas con `002` las añade la migración `grants-db/migrations/002_deadline_status.sql`, y las marcadas con `003`, `003_text_source.sql`. La `004_cancelled_status.sql` añade el valor `cancelled` a `status`.
 - `text_source` dice qué texto se embebió: `extract` (el extracto oficial), `fields` (título + campos estructurados, cuando no hay extracto) o `pdf` (tarea opcional 1.9). Lo escribe `chunk_embed.py` junto con `text_hash`. **La tarea 3.1 solo generará resumen IA cuando `text_source` sea `extract` o `pdf`**: con solo los campos estructurados no hay texto suficiente para un resumen fiable.
 - `status` se calcula a partir de `deadline`: `open` si `deadline >= hoy`, `closed` si `deadline < hoy`, `unknown` si no hay `deadline`. Se recalcula en cada ejecución de la ingesta, porque una convocatoria abierta se cierra sola con el paso de los días.
+- `cancelled` (añadido el 15 nov): la BDNS no tiene un campo de anulación. `normalize.py` marca como anulada una convocatoria si su título dice `ANULADA`/`ANULADO` (o `ANUL·LADA`) o si uno de sus anuncios "deja sin efecto" o "anula" la convocatoria. Solo se miran los títulos, porque el texto de los extractos dice cosas como "siendo anuladas las restantes [solicitudes]". El recálculo diario nunca cambia una `cancelled`. Para volver a mapear lo ya cargado sin llamar a la BDNS: `python -m worker.normalize --from-db`.
 - *Opcional para más adelante:* convertir `deadline_text` ("15 días hábiles desde la publicación…") en una fecha usando la fecha de publicación del extracto.
 
 ### Qdrant
@@ -231,13 +232,24 @@ CREATE INDEX ON grants (status);     -- 002
 | `/api/favorites/{id}` | PATCH, DELETE | Sí | users-service |
 | `/api/alerts` | GET, POST | Sí | users-service |
 | `/api/alerts/{id}` | DELETE | Sí | users-service |
-| `/api/grants/search?q=&region=&beneficiary=&deadline_after=&limit=` | GET | No | search-service |
+| `/api/grants/search?q=&region=&beneficiary=&deadline_after=&include_closed=&limit=` | GET | No | search-service |
 | `/api/grants/{bdns_code}` | GET | No | search-service (detalle + resumen IA) |
 | `/api/assistant/chat` | POST | Sí | search-service (**opcional**, RAG) |
 | `/api/health` | GET | No | gateway (estado de los servicios) |
 | `/api/docs` | GET | No | Swagger UI con las specs de ambos servicios |
 
-**Filtro `region`:** devuelve las convocatorias de esa comunidad autónoma **y también las de ámbito `España`**, porque una convocatoria estatal vale para cualquier región.
+**Comportamiento de `/grants/search`** (decidido el 15 nov). Los filtros son **inclusivos**: nunca ocultan una convocatoria que podría servir.
+
+| Parámetro | Qué devuelve |
+| --- | --- |
+| `q` (obligatorio, 2–500 caracteres) | Búsqueda semántica: un resultado por convocatoria, el mejor fragmento como `snippet`, ordenados por `score` |
+| `region` | Las de esa comunidad autónoma **y también las de ámbito `España`**, porque una convocatoria estatal vale para cualquier región |
+| `beneficiary` | Las de ese tipo **y también las `sin_especificar`** |
+| `deadline_after` | Plazo ese día o después **y también las que no tienen fecha de plazo** (`status = 'unknown'`; la BDNS a menudo da el plazo solo en texto) |
+| `include_closed` (por defecto `false`) | Con `false` se excluyen las `closed` (plazo anterior a hoy). Las `unknown` siguen apareciendo |
+| `limit` (1–50, por defecto 10) | Número máximo de convocatorias |
+
+Las convocatorias `cancelled` **no se devuelven nunca**. Los parámetros no válidos devuelven 422 con `code = "VALIDATION_ERROR"`.
 
 ### Rutas internas (solo dentro de la red Docker)
 
@@ -258,6 +270,7 @@ CREATE INDEX ON grants (status);     -- 002
       "issuing_body": "...",
       "region": "País Vasco",
       "deadline": "2026-11-15",
+      "status": "open",
       "score": 0.82,
       "snippet": "fragmento más relevante",
       "has_summary": true
@@ -265,6 +278,8 @@ CREATE INDEX ON grants (status);     -- 002
   ]
 }
 ```
+
+`status` es `open`, `closed` o `unknown` (`closed` solo con `include_closed=true`).
 
 Errores en todos los servicios con el mismo formato: `{ "error": { "code": "NOT_FOUND", "message": "..." } }`.
 
@@ -393,7 +408,7 @@ INGEST_UPDATE_DAYS=14          # en las cargas nocturnas: últimos N días (reco
 | 1.5 | Ejecución programada (APScheduler) + comando `--once`; **primera carga real** | dom 15 nov | 1 h | 1.4 |
 | 1.6 | search-service: `GET /grants/search` (consulta → Qdrant con filtros → unir metadatos) | lun 16 – mar 17 nov | 3 h | 1.5 |
 | 1.7 | search-service: `GET /grants/{bdns_code}` y revisar que el OpenAPI de `/docs` quede limpio | mar 17 nov | 1 h | 1.6 |
-| 1.8 | `docs/search-eval.md`: 10 consultas de prueba y medir cuántas aciertan en el top 5 | mié 18 nov | 1,5 h | 1.6 |
+| 1.8 | `docs/search-eval.md`: 10 consultas de prueba y medir cuántas aciertan en el top 5. **Para cada consulta, comprobar antes con SQL en grants-db si existe alguna convocatoria relevante**, para distinguir "la búsqueda falla" de "no hay datos" | mié 18 nov | 1,5 h | 1.6 |
 | 1.9 | *Opcional:* **Texto de los PDF**. Descargar el PDF de las convocatorias sin extracto (`documentos`), sacar su texto y guardarlo con `text_source = 'pdf'`. **Se decide después de ver los resultados de la 1.8** | — | 2 h | 1.8 |
 
 **Hecho cuando:** hay al menos unos cientos de convocatorias reales cargadas y una consulta en lenguaje natural devuelve resultados razonables.
@@ -488,6 +503,7 @@ INGEST_UPDATE_DAYS=14          # en las cargas nocturnas: últimos N días (reco
 
 | Fecha | Fase | Qué se ha hecho | Notas |
 | --- | --- | --- | --- |
+| 2026-11-15 | 1 | **Ajustes a la 1.6** (1–5 aceptados): estado `cancelled` (migración `004`, `is_cancelled()` en `normalize.py`, `--from-db` para volver a mapear lo cargado); la búsqueda excluye siempre las anuladas y, salvo `include_closed=true`, las cerradas; el modelo de embeddings pasa a un volumen de Docker `hf-cache` compartido por el worker y search-service (la caché de la BDNS sigue en `ingestion-worker/.cache/bdns`). Sección 6 actualizada. +8 tests (24 en search-service, 55 en el worker) | Estados recalculados: 532 open, 181 closed, 900 unknown, **3 cancelled** (las 3 "ANULADA"). El modelo se copió al volumen, sin volver a descargarlo. Ninguna caché ni modelo en git. **"Placas solares" comprobado con SQL:** solo hay 2 convocatorias de autoconsumo/renovables (Cataluña y Castilla y León) y salen 1.ª y 2.ª sin filtro de región; con `region=Comunidad Valenciana` no hay ninguna. Es falta de datos, no fallo de la búsqueda |
 | 2026-11-15 | 1 | **1.6** search-service: `GET /grants/search?q=&region=&beneficiary=&deadline_after=&limit=` (`app/search.py`, `app/db.py`, `app/models.py`, `app/routes/grants.py`). Consulta → embedding (mismo modelo que el worker, cargado al arrancar) → Qdrant `query_points_groups` agrupando por `grant_id` (un resultado por convocatoria, con su mejor fragmento como `snippet`) → metadatos de grants-db. Errores con el formato común `{error: {code, message}}`. Lista `Region` compartida en `common/models.py`. +17 tests pytest (20 en search-service, 49 en el worker) | Filtros **inclusivos**: `region` incluye `España`; `beneficiary` incluye `sin_especificar`; `deadline_after` incluye las que no tienen fecha de plazo (900 de 1.616). Se añade `status` a cada resultado. Respuesta en 0,1–0,2 s. Imagen con torch de CPU; reutiliza el modelo descargado por el worker. `httpx2` en dev quita el aviso de Starlette. Pendiente para la 1.8: aparecen convocatorias "ANULADA" y la consulta de placas solares da resultados flojos |
 | 2026-11-13 | 1 | **1.5** `ingestion-worker/worker/main.py`: una ejecución = descarga BDNS → `grants` → estados → Qdrant. Sin argumentos arranca APScheduler (`INGEST_CRON`, hora de Madrid, `max_instances=1`, `coalesce`); `--once [--days N]` hace una sola carga. Si `grants` está vacía usa `INGEST_INITIAL_DAYS` (30) y la lanza al arrancar; si no, `INGEST_UPDATE_DAYS` (14, nueva variable). Un *advisory lock* impide dos cargas a la vez. `bdns.py`: solo se vuelve a pedir tras 1 día el detalle de las **competitivas** sin extracto. +6 tests (48 en el worker) | **Primera carga real de 30 días:** 6.904 en la lista, 3.248 descartadas por título, 2.040 directas, **1.616 competitivas**, 0 fallos, 63 min (60 de BDNS + 4 de embeddings). 551 open, 165 closed, 900 unknown; 664 con `extract` y 952 con `fields`. 4.716 fragmentos en Qdrant. Próxima carga nocturna: 14 nov a las 3:00 |
 | 2026-11-11 | 1 | **1.4** `ingestion-worker/worker/chunk_embed.py`: texto a embeber (cabecera + extracto, o cabecera + campos), troceado de 800/100 entre palabras, embeddings con `common/embeddings.py` (adaptador de `sentence-transformers`, lo reutilizará search-service) y colección `grant_chunks` en Qdrant con índices `grant_id`, `region`, `beneficiary_types` y `deadline`. Migración `003_text_source.sql` (`text_source`, `text_hash`): solo se reindexa si cambia el hash, borrando antes los puntos viejos. Tarea opcional 1.9 (PDF) añadida. +8 tests (42 en el worker), uno de reindexado cuando llega el extracto | Carga real: **344 convocatorias → 549 fragmentos** de 768 dimensiones en 1 min; segunda pasada: 0 reindexadas en 8 s. 307 con `fields` y 37 con `extract`. Imagen del worker con torch de CPU: 2,1 GB; el modelo (~1,1 GB) se guarda en `ingestion-worker/.cache/`. Búsquedas de prueba razonables. Para la 1.6: agrupar los fragmentos por convocatoria, porque una puede salir varias veces |

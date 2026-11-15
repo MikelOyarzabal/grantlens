@@ -21,6 +21,12 @@ WHERE bdns_code = ANY(%s)
 """
 
 
+def cancelled_codes(conn: psycopg.Connection) -> list[str]:
+    """Grants the search must never return. A short list (a handful per month)."""
+    rows = conn.execute("SELECT bdns_code FROM grants WHERE status = 'cancelled'").fetchall()
+    return [row["bdns_code"] for row in rows]
+
+
 def load_grants(conn: psycopg.Connection, codes: list[str]) -> dict[str, dict]:
     """Search metadata of the given grants, keyed by bdns_code (missing codes are left out)."""
     if not codes:

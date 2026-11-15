@@ -125,3 +125,30 @@ def test_communities_match_the_shared_region_list():
     from worker.normalize import COMMUNITIES, NATIONAL
 
     assert set(COMMUNITIES.values()) | {NATIONAL} == set(get_args(Region))
+
+
+@pytest.mark.parametrize(
+    "title, announcement, expected",
+    [
+        ("ANULADA VII CONCURSO DE DECORACIÓN DE FACHADAS NAVIDEÑAS", None, True),
+        ("Convocatòria ANUL·LADA d'ajuts", None, True),
+        (
+            "Premios a la excelencia académica",
+            "Extracto de la Resolución del Rectorado, por la que se deja sin efecto la convocatoria 2026SBV186",
+            True,
+        ),
+        ("Becas de iniciación a la investigación", "Extracto de la Resolución por la que se convocan becas", False),
+        ("Ayudas a la renovación de anuladoras de ruido", None, False),  # "anulad..." inside another word
+    ],
+)
+def test_cancelled_grants(title, announcement, expected):
+    anuncios = [{"titulo": announcement, "texto": "<p>siendo anuladas las restantes</p>"}] if announcement else []
+    detail = {**COMPETITIVE, "descripcion": title, "anuncios": anuncios}
+    record = to_record(detail, today=TODAY)
+    assert (record.status == "cancelled") is expected
+
+
+def test_refresh_statuses_never_reopens_a_cancelled_grant():
+    from worker.normalize import REFRESH_STATUS_SQL
+
+    assert "status <> 'cancelled'" in REFRESH_STATUS_SQL

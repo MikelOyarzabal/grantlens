@@ -19,7 +19,9 @@ router = APIRouter(prefix="/grants", tags=["grants"])
     description=(
         "Describe your situation in natural language and get the most relevant grants, best first. "
         "`region` also returns national grants ('España'), `beneficiary` also returns grants that do "
-        "not specify their beneficiaries, and `deadline_after` also returns grants with no deadline date."
+        "not specify their beneficiaries, and `deadline_after` also returns grants with no deadline date. "
+        "Closed grants are left out unless `include_closed=true`; grants with no deadline date "
+        "(status 'unknown') are always included. Cancelled grants are never returned."
     ),
     response_model=SearchResponse,
     responses={422: {"model": ErrorResponse, "description": "Invalid query parameters"}},
@@ -29,13 +31,19 @@ def search_grants(  # sync on purpose: FastAPI runs it in a thread, and embeddin
     region: Annotated[Region | None, Query(description="Autonomous community")] = None,
     beneficiary: Annotated[BeneficiaryType | None, Query(description="Who applies")] = None,
     deadline_after: Annotated[date | None, Query(description="Deadline on or after this day (YYYY-MM-DD)")] = None,
+    include_closed: Annotated[bool, Query(description="Also return grants whose deadline has passed")] = False,
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
     qdrant: QdrantClient = Depends(search.get_qdrant),
     embedder: Embedder = Depends(search.get_embedder),
     conn: psycopg.Connection = Depends(db.get_conn),
 ) -> SearchResponse:
     vector = embedder.encode([q])[0]
-    filters = search.Filters(region=region, beneficiary=beneficiary, deadline_after=deadline_after)
+    filters = search.Filters(
+        region=region,
+        beneficiary=beneficiary,
+        deadline_after=search.effective_deadline_after(deadline_after, include_closed, date.today()),
+        exclude_codes=db.cancelled_codes(conn),
+    )
     hits = search.search_chunks(qdrant, vector, filters, limit)
     grants = db.load_grants(conn, [hit.bdns_code for hit in hits])
 

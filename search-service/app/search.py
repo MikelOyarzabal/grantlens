@@ -8,13 +8,16 @@ Filters are inclusive on purpose, so that a filter never hides a grant that may 
 - beneficiary: that type AND grants whose beneficiaries the BDNS does not specify.
 - deadline_after: deadline on or after that day AND grants with no deadline date
   (the BDNS often gives the deadline only as text, e.g. "15 días hábiles...").
+
+Always excluded: cancelled grants (their codes come from grants-db, status 'cancelled'), and,
+unless include_closed, closed ones (deadline before today; done as deadline_after = today).
 """
 
 from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
 from functools import lru_cache
 
@@ -34,6 +37,7 @@ class Filters:
     region: str | None = None
     beneficiary: str | None = None
     deadline_after: date | None = None
+    exclude_codes: list[str] = field(default_factory=list)  # bdns_codes never to return
 
 
 @dataclass
@@ -87,7 +91,17 @@ def build_filter(filters: Filters) -> qm.Filter | None:
                 ]
             )
         )
-    return qm.Filter(must=must) if must else None
+    must_not: list[qm.Condition] = []
+    if filters.exclude_codes:
+        must_not.append(qm.FieldCondition(key="grant_id", match=qm.MatchAny(any=filters.exclude_codes)))
+    return qm.Filter(must=must, must_not=must_not) if must or must_not else None
+
+
+def effective_deadline_after(deadline_after: date | None, include_closed: bool, today: date) -> date | None:
+    """Hiding closed grants is the same as asking for a deadline from today on."""
+    if include_closed:
+        return deadline_after
+    return max(deadline_after, today) if deadline_after else today
 
 
 def search_chunks(qdrant: QdrantClient, vector: list[float], filters: Filters, limit: int) -> list[Hit]:

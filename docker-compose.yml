@@ -38,8 +38,8 @@ services:
       context: .
       dockerfile: search-service/Dockerfile
     volumes:
-      # Same embedding model as the ingestion worker; reuse its download instead of fetching it again
-      - ./ingestion-worker/.cache/huggingface:/srv/.cache/huggingface
+      # Embedding model, downloaded once and shared with the ingestion worker
+      - hf-cache:/srv/.cache/huggingface
     depends_on:
       grants-db:
         condition: service_healthy
@@ -54,8 +54,10 @@ services:
     environment:
       BDNS_CACHE_DIR: /srv/.cache/bdns
     volumes:
-      # BDNS responses and the embedding model, cached on disk (ignored by git)
-      - ./ingestion-worker/.cache:/srv/.cache
+      # BDNS responses cached on disk (folder ignored by git)
+      - ./ingestion-worker/.cache/bdns:/srv/.cache/bdns
+      # Embedding model, downloaded once and shared with search-service
+      - hf-cache:/srv/.cache/huggingface
     depends_on:
       grants-db:
         condition: service_healthy
@@ -116,3 +118,4 @@ volumes:
   users-db-data:
   grants-db-data:
   qdrant-data:
+  hf-cache:
