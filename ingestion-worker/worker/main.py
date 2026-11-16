@@ -106,8 +106,10 @@ def build_scheduler(cron: str) -> BlockingScheduler:
         CronTrigger.from_crontab(cron, timezone=TIMEZONE),
         id="ingestion",
         max_instances=1,  # never two runs at once
-        coalesce=True,  # if several runs were missed (e.g. laptop asleep), run only one
-        misfire_grace_time=3600,
+        coalesce=True,  # if several runs were missed, run only one
+        # No time limit for a late run: on a laptop asleep at 03:00 the run happens as soon as
+        # it wakes up (with a limit, a run missed by more than that is skipped until next night).
+        misfire_grace_time=None,
     )
     return scheduler
 

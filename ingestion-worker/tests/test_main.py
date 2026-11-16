@@ -33,6 +33,14 @@ def test_scheduler_runs_every_night_at_three_madrid_time():
     assert next_run == datetime(2026, 11, 14, 3, 0, tzinfo=MADRID)
 
 
+def test_missed_runs_are_run_late_and_only_once():
+    job = main.build_scheduler("0 3 * * *").get_job("ingestion")
+
+    assert job.misfire_grace_time is None  # however late (e.g. laptop asleep at 03:00)
+    assert job.coalesce is True  # several missed nights -> a single run
+    assert job.max_instances == 1
+
+
 def test_first_load_uses_initial_days_and_later_runs_update_days():
     env = {"INGEST_INITIAL_DAYS": "30", "INGEST_UPDATE_DAYS": "14"}
 
