@@ -1,7 +1,7 @@
 """Map BDNS grant details to rows of the grants table and save them.
 
 - `to_record(detail)` turns one BDNS detail (see docs/architecture.md) into a GrantRecord.
-- `save_grants(conn, records)` upserts them by bdns_code.
+- `save_grants(conn, records)` upserts them by bdns_code and counts new and updated grants.
 - `refresh_statuses(conn)` recomputes open/closed/unknown, since grants close over time.
   'cancelled' is never changed by it.
 
@@ -18,6 +18,7 @@ import os
 import re
 import unicodedata
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date
 
 import psycopg
@@ -182,7 +183,8 @@ VALUES ({", ".join(f"%({c})s" for c in COLUMNS)})
 ON CONFLICT (bdns_code) DO UPDATE SET
   {", ".join(f"{c} = EXCLUDED.{c}" for c in COLUMNS[1:])},
   updated_at = now()
-"""
+RETURNING (xmax = 0) AS inserted
+"""  # xmax = 0 only for a freshly inserted row (PostgreSQL detail), so it tells new from updated
 
 REFRESH_STATUS_SQL = """
 UPDATE grants SET status = CASE
@@ -198,17 +200,30 @@ WHERE status <> 'cancelled' AND status <> CASE
 """
 
 
-def save_grants(conn: psycopg.Connection, records: Iterable[GrantRecord]) -> int:
+@dataclass
+class SaveStats:
+    new: int = 0
+    updated: int = 0
+
+    @property
+    def total(self) -> int:
+        return self.new + self.updated
+
+
+def save_grants(conn: psycopg.Connection, records: Iterable[GrantRecord]) -> SaveStats:
     # One transaction per grant: `records` is usually a generator that downloads
     # from the BDNS for minutes, and a failure halfway should keep what was saved.
-    count = 0
+    stats = SaveStats()
     for record in records:
         row = record.model_dump()
         row["raw"] = Jsonb(row["raw"])
         with conn.transaction():
-            conn.execute(UPSERT_SQL, row)
-        count += 1
-    return count
+            inserted = conn.execute(UPSERT_SQL, row).fetchone()[0]
+        if inserted:
+            stats.new += 1
+        else:
+            stats.updated += 1
+    return stats
 
 
 def refresh_statuses(conn: psycopg.Connection, today: date | None = None) -> int:
@@ -217,7 +232,7 @@ def refresh_statuses(conn: psycopg.Connection, today: date | None = None) -> int
         return cur.rowcount
 
 
-def renormalize_stored(conn: psycopg.Connection) -> int:
+def renormalize_stored(conn: psycopg.Connection) -> SaveStats:
     """Map again every grant from its stored BDNS response (grants.raw), without calling the BDNS."""
     raws = [row[0] for row in conn.execute("SELECT raw FROM grants ORDER BY bdns_code").fetchall()]
     return save_grants(conn, (to_record(raw) for raw in raws))
@@ -236,7 +251,7 @@ def main() -> None:
     if args.from_db:
         with psycopg.connect(os.environ["GRANTS_DB_URL"]) as conn:
             saved = renormalize_stored(conn)
-        log.info("Re-mapped %s stored grants", saved)
+        log.info("Re-mapped %s stored grants", saved.total)
         return
 
     client = client_from_env()
@@ -244,7 +259,7 @@ def main() -> None:
     with psycopg.connect(os.environ["GRANTS_DB_URL"]) as conn:
         saved = save_grants(conn, records)
         changed = refresh_statuses(conn)
-    log.info("Saved %s grants; %s statuses changed. %s", saved, changed, client.stats)
+    log.info("Saved %s; %s statuses changed. %s", saved, changed, client.stats)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,12 @@ How many days back each run looks:
 - First load (grants table empty): INGEST_INITIAL_DAYS (30).
 - Nightly runs: INGEST_UPDATE_DAYS (14). Long enough to pick up the official extracts that
   the BDNS adds days after a grant appears (see docs/architecture.md, finding 7).
+  If the last successful run is older than that, the window grows to cover the gap
+  (at most INGEST_INITIAL_DAYS).
+
+Catch-up: when the worker starts and there is no successful run in the last 24 h (the
+laptop was off at 03:00, Docker was closed...), one run starts right away, in the
+scheduler's background thread. Every run is recorded in ingest_runs (worker/runs.py).
 """
 
 from __future__ import annotations
@@ -18,7 +24,7 @@ import argparse
 import logging
 import os
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -28,20 +34,24 @@ from qdrant_client import QdrantClient
 
 from common.embeddings import Embedder, SentenceTransformerEmbedder
 from common.migrate import run_migrations
-from worker import chunk_embed
+from worker import chunk_embed, runs
 from worker.bdns import BdnsClient, client_from_env
 from worker.normalize import refresh_statuses, save_grants, to_record
 
 log = logging.getLogger("ingestion-worker")
 
 TIMEZONE = "Europe/Madrid"
-INGEST_LOCK_ID = 727003  # only one ingestion run at a time (scheduled or manual)
 
 
-def days_to_fetch(conn: psycopg.Connection, env: dict[str, str] = os.environ) -> int:
-    empty = conn.execute("SELECT NOT EXISTS (SELECT 1 FROM grants)").fetchone()[0]
-    name, default = ("INGEST_INITIAL_DAYS", "30") if empty else ("INGEST_UPDATE_DAYS", "14")
-    return int(env.get(name, default))
+def days_to_fetch(
+    conn: psycopg.Connection, env: dict[str, str] = os.environ, now: datetime | None = None
+) -> int:
+    initial = int(env.get("INGEST_INITIAL_DAYS", "30"))
+    if conn.execute("SELECT NOT EXISTS (SELECT 1 FROM grants)").fetchone()[0]:
+        return initial
+    last_ok_started_at, _ = runs.last_ok_run(conn)
+    now = now or datetime.now(timezone.utc)
+    return runs.days_since(last_ok_started_at, now, int(env.get("INGEST_UPDATE_DAYS", "14")), initial)
 
 
 def run_ingestion(
@@ -51,26 +61,35 @@ def run_ingestion(
     embedder: Embedder,
     days: int | None = None,
 ) -> bool:
-    """One full run. Returns False if another run already holds the lock."""
-    if not conn.execute("SELECT pg_try_advisory_lock(%s)", (INGEST_LOCK_ID,)).fetchone()[0]:
+    """One full run, recorded in ingest_runs. Returns False if another run holds the lock."""
+    # Second guard after APScheduler's max_instances=1: the catch-up job, the nightly job
+    # and a manual --once are different jobs or processes, so only PostgreSQL sees them all.
+    if not conn.execute("SELECT pg_try_advisory_lock(%s)", (runs.INGEST_LOCK_ID,)).fetchone()[0]:
         log.warning("Another ingestion run is in progress; skipping this one")
         return False
     try:
-        days = days or days_to_fetch(conn)
-        started = time.monotonic()
-        log.info("Ingestion started: last %s days", days)
+        run_id = runs.start_run(conn)
+        try:
+            days = days or days_to_fetch(conn)
+            started = time.monotonic()
+            log.info("Ingestion started: last %s days", days)
 
-        saved = save_grants(conn, (to_record(d) for d in bdns.fetch_competitive_grants(days)))
-        changed = refresh_statuses(conn)
-        indexed = chunk_embed.run(conn, qdrant, embedder)
+            saved = save_grants(conn, (to_record(d) for d in bdns.fetch_competitive_grants(days)))
+            changed = refresh_statuses(conn)
+            indexed = chunk_embed.run(conn, qdrant, embedder)
+        except Exception as exc:
+            runs.fail_run(conn, run_id, f"{type(exc).__name__}: {exc}")
+            raise
+        runs.finish_run(conn, run_id, saved.new, saved.updated)
 
         log.info(
-            "Ingestion finished in %.0f s: %s grants saved, %s statuses changed, %s re-indexed. %s",
-            time.monotonic() - started, saved, changed, len(indexed), bdns.stats,
+            "Ingestion finished in %.0f s: %s new and %s updated grants, %s statuses changed, "
+            "%s re-indexed. %s",
+            time.monotonic() - started, saved.new, saved.updated, changed, len(indexed), bdns.stats,
         )  # fmt: skip
         return True
     finally:
-        conn.execute("SELECT pg_advisory_unlock(%s)", (INGEST_LOCK_ID,))
+        conn.execute("SELECT pg_advisory_unlock(%s)", (runs.INGEST_LOCK_ID,))
 
 
 def ingest_once(days: int | None = None) -> None:
@@ -114,6 +133,23 @@ def build_scheduler(cron: str) -> BlockingScheduler:
     return scheduler
 
 
+def add_catch_up_job(scheduler: BlockingScheduler, conn: psycopg.Connection, now: datetime | None = None) -> bool:
+    """At start-up: tidy up interrupted runs, and run now if no run succeeded in the last 24 h."""
+    interrupted = runs.mark_interrupted_runs(conn)
+    if interrupted:
+        log.warning("Marked %s interrupted ingestion run(s) as failed", interrupted)
+
+    _, last_ok_at = runs.last_ok_run(conn)
+    if not runs.needs_catch_up(last_ok_at, now or datetime.now(timezone.utc)):
+        log.info("Last successful ingestion: %s; no catch-up needed", last_ok_at)
+        return False
+    log.info("Last successful ingestion: %s; starting a catch-up run now", last_ok_at)
+    # A job with no trigger runs once, as soon as the scheduler starts, in its thread pool:
+    # the worker does not wait for it. The advisory lock keeps it apart from the nightly job.
+    scheduler.add_job(scheduled_job, id="catch-up", max_instances=1, misfire_grace_time=None)
+    return True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="GrantLens ingestion worker.")
     parser.add_argument("--once", action="store_true", help="run one ingestion now and exit")
@@ -132,11 +168,8 @@ def main() -> None:
     cron = os.environ.get("INGEST_CRON", "0 3 * * *")
     scheduler = build_scheduler(cron)
 
-    with psycopg.connect(os.environ["GRANTS_DB_URL"]) as conn:
-        first_load = conn.execute("SELECT NOT EXISTS (SELECT 1 FROM grants)").fetchone()[0]
-    if first_load:
-        log.info("grants table is empty: running the first load now")
-        scheduler.add_job(scheduled_job, id="first-load")  # runs as soon as the scheduler starts
+    with psycopg.connect(os.environ["GRANTS_DB_URL"], autocommit=True) as conn:
+        add_catch_up_job(scheduler, conn)
 
     now = datetime.now(ZoneInfo(TIMEZONE))
     next_run = scheduler.get_job("ingestion").trigger.get_next_fire_time(None, now)

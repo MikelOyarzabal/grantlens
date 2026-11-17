@@ -17,10 +17,15 @@ const serviceStatus = {
 
 const healthResponse = {
   type: 'object',
-  required: ['status', 'services'],
+  required: ['status', 'services', 'last_ingest_ok_at'],
   properties: {
     status: { type: 'string', enum: ['ok', 'error'] },
     services: { type: 'object', additionalProperties: serviceStatus },
+    last_ingest_ok_at: {
+      type: ['string', 'null'],
+      format: 'date-time',
+      description: 'End of the last successful ingestion run, as reported by search-service',
+    },
   },
 };
 
@@ -31,6 +36,7 @@ async function checkService(baseUrl) {
     return {
       status: res.ok && body?.status === 'ok' ? 'ok' : 'error',
       checks: body?.checks ?? {},
+      lastIngestOkAt: body?.last_ingest_ok_at ?? null,
     };
   } catch (err) {
     return { status: 'error', error: err.name === 'TimeoutError' ? 'timeout' : 'unreachable' };
@@ -52,12 +58,19 @@ export default async function healthRoutes(app, { services }) {
       const results = await Promise.all(names.map((name) => checkService(services[name])));
 
       const report = { gateway: { status: 'ok' } };
+      let lastIngestOkAt = null;
       names.forEach((name, i) => {
-        report[name] = results[i];
+        const { lastIngestOkAt: last, ...status } = results[i];
+        report[name] = status;
+        if (last) lastIngestOkAt = last; // only search-service reports it (grants-db is its database)
       });
 
       const allOk = Object.values(report).every((s) => s.status === 'ok');
-      return reply.code(allOk ? 200 : 503).send({ status: allOk ? 'ok' : 'error', services: report });
+      return reply.code(allOk ? 200 : 503).send({
+        status: allOk ? 'ok' : 'error',
+        services: report,
+        last_ingest_ok_at: lastIngestOkAt,
+      });
     },
   );
 }

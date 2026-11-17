@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -5,6 +7,7 @@ from app.main import app
 from app.routes import health
 
 client = TestClient(app)
+LAST_OK = datetime(2026, 11, 17, 3, 58, tzinfo=timezone.utc)
 
 
 @pytest.fixture
@@ -14,6 +17,7 @@ def deps(monkeypatch):
     def set_status(db: str, qdrant: str) -> None:
         monkeypatch.setattr(health, "check_grants_db", lambda: db)
         monkeypatch.setattr(health, "check_qdrant", lambda: qdrant)
+        monkeypatch.setattr(health, "last_ingest_ok_at", lambda: LAST_OK)
 
     return set_status
 
@@ -26,6 +30,7 @@ def test_health_ok(deps):
         "status": "ok",
         "service": "search-service",
         "checks": {"grants-db": "ok", "qdrant": "ok"},
+        "last_ingest_ok_at": "2026-11-17T03:58:00Z",
     }
 
 

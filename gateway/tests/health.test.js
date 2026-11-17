@@ -21,7 +21,11 @@ describe('GET /api/health', () => {
   it('returns 200 when every service is ok', async () => {
     stubFetch({
       'http://users-service:3001/health': { status: 'ok', checks: { 'users-db': 'ok' } },
-      'http://search-service:8000/health': { status: 'ok', checks: { 'grants-db': 'ok', qdrant: 'ok' } },
+      'http://search-service:8000/health': {
+        status: 'ok',
+        checks: { 'grants-db': 'ok', qdrant: 'ok' },
+        last_ingest_ok_at: '2026-11-17T03:58:00Z',
+      },
     });
     const app = await buildApp({ services });
     const res = await app.inject({ method: 'GET', url: '/api/health' });
@@ -34,6 +38,7 @@ describe('GET /api/health', () => {
         'users-service': { status: 'ok', checks: { 'users-db': 'ok' } },
         'search-service': { status: 'ok', checks: { 'grants-db': 'ok', qdrant: 'ok' } },
       },
+      last_ingest_ok_at: '2026-11-17T03:58:00Z',
     });
   });
 
@@ -47,6 +52,7 @@ describe('GET /api/health', () => {
 
     expect(res.statusCode).toBe(503);
     expect(res.json().services['search-service']).toEqual({ status: 'error', error: 'unreachable' });
+    expect(res.json().last_ingest_ok_at).toBeNull(); // unknown while search-service is down
   });
 
   it('returns 503 when a service reports a failing dependency', async () => {
