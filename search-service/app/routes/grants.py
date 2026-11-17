@@ -2,11 +2,11 @@ from datetime import date
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from qdrant_client import QdrantClient
 
 from app import db, search
-from app.models import ErrorResponse, SearchResponse, SearchResult
+from app.models import ErrorResponse, GrantDetail, SearchResponse, SearchResult
 from common.embeddings import Embedder
 from common.models import BeneficiaryType, Region
 
@@ -57,3 +57,28 @@ def search_grants(  # sync on purpose: FastAPI runs it in a thread, and embeddin
         if hit.bdns_code in grants  # in Qdrant but not in grants-db: should not happen, skip it
     ]
     return SearchResponse(query=q, results=results)
+
+
+# Declared after /search, so that "search" is never taken for a bdns_code.
+@router.get(
+    "/{bdns_code}",
+    summary="Detail of one grant",
+    description=(
+        "All the data of a grant, including the official extract and the AI summary (null until "
+        "it is generated). Cancelled grants are returned too, with status 'cancelled', so a "
+        "saved grant can still be opened."
+    ),
+    response_model=GrantDetail,
+    responses={
+        404: {"model": ErrorResponse, "description": "No grant with that code"},
+        422: {"model": ErrorResponse, "description": "The code is not a BDNS code"},
+    },
+)
+def get_grant(
+    bdns_code: Annotated[str, Path(pattern=r"^\d{1,10}$", description="BDNS code", examples=["939853"])],
+    conn: psycopg.Connection = Depends(db.get_conn),
+) -> GrantDetail:
+    grant = db.load_grant_detail(conn, bdns_code)
+    if grant is None:
+        raise HTTPException(status_code=404, detail=f"Grant {bdns_code} not found")
+    return GrantDetail(**grant)

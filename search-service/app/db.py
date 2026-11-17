@@ -13,8 +13,17 @@ def get_conn() -> Iterator[psycopg.Connection]:
         yield conn
 
 
-GRANTS_BY_CODE_SQL = """
-SELECT bdns_code, title, issuing_body, region, deadline, status,
+# The status column is refreshed by the nightly ingestion. It is computed again here from the
+# deadline, so it is right even if the last ingestion was days ago.
+STATUS_SQL = """CASE
+    WHEN status = 'cancelled' THEN 'cancelled'
+    WHEN deadline IS NULL THEN 'unknown'
+    WHEN deadline < current_date THEN 'closed'
+    ELSE 'open'
+  END AS status"""
+
+GRANTS_BY_CODE_SQL = f"""
+SELECT bdns_code, title, issuing_body, region, deadline, {STATUS_SQL},
        ai_summary IS NOT NULL AS has_summary
 FROM grants
 WHERE bdns_code = ANY(%s)
@@ -33,3 +42,26 @@ def load_grants(conn: psycopg.Connection, codes: list[str]) -> dict[str, dict]:
         return {}
     rows = conn.execute(GRANTS_BY_CODE_SQL, (codes,)).fetchall()
     return {row["bdns_code"]: row for row in rows}
+
+
+GRANT_DETAIL_SQL = f"""
+SELECT bdns_code, title, issuing_body, region, beneficiary_types, budget_eur::float AS budget_eur,
+       open_date, deadline, deadline_text, {STATUS_SQL}, source_url, boe_id,
+       raw->>'descripcionFinalidad' AS purpose,
+       raw->>'descripcionBasesReguladoras' AS regulatory_bases,
+       raw->>'urlBasesReguladoras' AS regulatory_bases_url,
+       raw->>'sedeElectronica' AS application_url,
+       full_text AS extract, text_source,
+       ai_summary, ai_summary_model, ai_summary_at, updated_at
+FROM grants
+WHERE bdns_code = %s
+"""
+
+
+def load_grant_detail(conn: psycopg.Connection, bdns_code: str) -> dict | None:
+    """Everything the detail view needs, or None if the code is not in grants-db."""
+    row = conn.execute(GRANT_DETAIL_SQL, (bdns_code,)).fetchone()
+    if row is None:
+        return None
+    # Empty strings from the BDNS mean "no data".
+    return {key: (None if value == "" else value) for key, value in row.items()}
