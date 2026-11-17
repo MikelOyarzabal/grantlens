@@ -497,6 +497,10 @@ INGEST_UPDATE_DAYS=14          # en las cargas nocturnas: últimos N días (reco
 - **JavaScript/TypeScript:** ES modules, `async/await` (nunca callbacks), ESLint + Prettier.
 - **Python:** type hints, Ruff para formato y lint, Pydantic para todos los modelos de entrada y salida.
 - **Commits** pequeños y descriptivos (`feat(search): add region filter`), uno por tarea del plan.
+- **Git lo hago yo** (decidido el 17 nov): Claude Code **no ejecuta `git add`, `git commit` ni `git push`** (bloqueados en `.claude/settings.json`). Sí puede usar `git status`, `git diff` y `git log` para consultar. Al terminar cada tarea me da:
+  1. la lista de archivos creados, modificados o borrados;
+  2. un mensaje de commit propuesto (formato convencional, en inglés, con el número de tarea), p. ej. `feat(search): add grant detail endpoint (task 1.7)`;
+  3. los comandos listos para copiar: `git add -A`, `git commit -m "<mensaje>"` y `git push`.
 - **Git y GitHub:** repositorio **privado** en GitHub desde el primer día. Trabajo directamente en `main` (proyecto individual); como mucho, una rama por fase si quiero probar algo arriesgado. **`git push` al final de cada sesión de trabajo**, para tener copia de seguridad. Al entregar, el repositorio se hace público o se invita al profesor.
 - **Sin secretos** en el código ni en el historial de git.
 - Cada endpoint nuevo se añade a su spec OpenAPI **en el mismo commit**.
@@ -509,7 +513,7 @@ INGEST_UPDATE_DAYS=14          # en las cargas nocturnas: últimos N días (reco
 2. **No cambies decisiones de arquitectura** (servicios, bases de datos, lenguajes) sin preguntarme y explicar por qué.
 3. Si algo de este plan es incorrecto (por ejemplo, un endpoint de la BDNS distinto del esperado), **dímelo y propón la corrección**. No lo arregles en silencio.
 4. Antes de usar una API externa, **verifica su documentación actual**; no supongas rutas, parámetros ni nombres de modelo.
-5. Al terminar cada tarea: ejecuta los tests que haya, comprueba que `docker compose up` sigue funcionando y **añade una fila en la sección Progreso** con la fecha y el número de tarea (p. ej. `1.3`), haz commit y recuérdame hacer `git push`.
+5. Al terminar cada tarea: ejecuta los tests que haya, comprueba que `docker compose up` sigue funcionando y **añade una fila en la sección Progreso** con la fecha y el número de tarea (p. ej. `1.3`). **No hagas commit ni push:** dime qué archivos has creado, modificado o borrado, propón un mensaje de commit (convencional, en inglés, con el número de tarea) y dame los comandos `git add -A`, `git commit -m "<mensaje>"` y `git push` listos para copiar (ver sección 10).
 6. Al terminar cada fase, resúmeme en 5 líneas qué funciona, qué no y qué decisiones has tomado.
 7. Prefiere soluciones simples. Es un prototipo académico: el código tiene que ser claro y fácil de explicar en la defensa.
 
