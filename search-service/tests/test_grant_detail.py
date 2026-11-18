@@ -36,7 +36,11 @@ GRANT = {
 
 @pytest.fixture
 def client(monkeypatch):
-    grants = {"939853": GRANT, "940328": {**GRANT, "bdns_code": "940328", "status": "cancelled"}}
+    grants = {
+        "939853": GRANT,
+        "940328": {**GRANT, "bdns_code": "940328", "status": "cancelled"},
+        "941000": {**GRANT, "bdns_code": "941000", "region": None},
+    }
     app.dependency_overrides[db.get_conn] = lambda: None
     monkeypatch.setattr(db, "load_grant_detail", lambda conn, code: grants.get(code))
     yield TestClient(app)
@@ -55,6 +59,12 @@ def test_detail_returns_every_field(client):
 
 def test_cancelled_grants_can_still_be_opened(client):
     assert client.get("/grants/940328").json()["status"] == "cancelled"
+
+
+def test_grant_with_unknown_community_has_null_region(client):
+    res = client.get("/grants/941000")
+    assert res.status_code == 200
+    assert res.json()["region"] is None
 
 
 def test_unknown_code_gives_404_in_the_common_format(client):

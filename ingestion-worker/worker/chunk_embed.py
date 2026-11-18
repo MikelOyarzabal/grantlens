@@ -49,7 +49,7 @@ class GrantToIndex:
 
     bdns_code: str
     title: str
-    region: str
+    region: str | None  # None: a local grant that could not be placed
     beneficiary_types: list[str]
     deadline: date | None
     deadline_text: str | None
@@ -73,7 +73,7 @@ def build_text(grant: GrantToIndex) -> tuple[str, str]:
         deadline = grant.deadline_text or "no especificado"
     lines = [
         grant.title,
-        f"Ámbito: {grant.region}",
+        f"Ámbito: {grant.region or 'no especificado'}",
         f"Dirigida a: {who}",
         f"Plazo: {deadline}",
     ]

@@ -26,6 +26,7 @@ CHUNKS = [
     ("300", 0, [0.85, 0.15, 0.0], "Cataluña", ["persona_fisica"], OPEN),
     ("400", 0, [0.7, 0.3, 0.0], "País Vasco", ["pyme_autonomo"], CLOSED),  # closed
     ("500", 0, [0.6, 0.4, 0.0], "País Vasco", ["sin_especificar"], OPEN),
+    ("600", 0, [0.5, 0.5, 0.0], None, ["persona_fisica"], OPEN),  # local, community unknown
 ]
 
 GRANTS = {
@@ -92,7 +93,7 @@ def codes(qdrant, **filters) -> list[str]:
 
 def test_one_result_per_grant_best_first(qdrant):
     hits = search_chunks(qdrant, TOPICS["erasmus"], Filters(), limit=10)
-    assert [h.bdns_code for h in hits] == ["100", "300", "200", "400", "500"]
+    assert [h.bdns_code for h in hits] == ["100", "300", "200", "400", "500", "600"]
     assert hits[0].chunk_text == "Texto 100-1"  # the better of its two chunks
 
 
@@ -101,12 +102,17 @@ def test_region_filter_includes_national_grants(qdrant):
     assert "300" not in codes(qdrant, region="País Vasco")  # Cataluña
 
 
+def test_grants_with_no_region_only_appear_without_a_region_filter(qdrant):
+    assert "600" in codes(qdrant)
+    assert all("600" not in codes(qdrant, region=r) for r in ["País Vasco", "España", "Cataluña"])
+
+
 def test_beneficiary_filter_includes_unspecified(qdrant):
     assert codes(qdrant, beneficiary="pyme_autonomo") == ["400", "500"]
 
 
 def test_deadline_filter_keeps_grants_without_a_deadline_date(qdrant):
-    assert codes(qdrant, deadline_after=date(2026, 11, 15)) == ["100", "300", "200", "500"]
+    assert codes(qdrant, deadline_after=date(2026, 11, 15)) == ["100", "300", "200", "500", "600"]
 
 
 def test_deadline_filter_includes_that_day(qdrant):
@@ -114,7 +120,7 @@ def test_deadline_filter_includes_that_day(qdrant):
 
 
 def test_excluded_codes_are_never_returned(qdrant):
-    assert codes(qdrant, exclude_codes=["100", "300"]) == ["200", "400", "500"]
+    assert codes(qdrant, exclude_codes=["100", "300"]) == ["200", "400", "500", "600"]
 
 
 def test_closed_grants_are_hidden_unless_asked_for():
@@ -165,7 +171,7 @@ def test_endpoint_hides_closed_grants_by_default(client):
         res = client.get("/grants/search", params={"q": "erasmus", **params})
         return [r["bdns_code"] for r in res.json()["results"]]
 
-    assert found() == ["100", "300", "200", "500"]  # 400 is closed; 200 has no deadline date and stays
+    assert found() == ["100", "300", "200", "500", "600"]  # 400 is closed; 200 has no deadline date and stays
     assert "400" in found(include_closed="true")
 
 

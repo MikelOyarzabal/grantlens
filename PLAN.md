@@ -174,7 +174,7 @@ CREATE TABLE grants (
   bdns_code          TEXT UNIQUE NOT NULL,
   title              TEXT NOT NULL,
   issuing_body       TEXT,
-  region             TEXT,            -- una comunidad autónoma o 'España' (ver sección 7)
+  region             TEXT,            -- una comunidad autónoma, 'España' (solo el Estado) o NULL (ver sección 7)
   beneficiary_types  TEXT[] DEFAULT '{}',
   budget_eur         NUMERIC,         -- la interfaz muestra este importe
   max_amount_eur     NUMERIC,         -- siempre NULL: la BDNS no lo da (solo está en el PDF)
@@ -254,7 +254,7 @@ CREATE TABLE ingest_runs (
 | Parámetro | Qué devuelve |
 | --- | --- |
 | `q` (obligatorio, 2–500 caracteres) | Búsqueda semántica: un resultado por convocatoria, el mejor fragmento como `snippet`, ordenados por `score` |
-| `region` | Las de esa comunidad autónoma **y también las de ámbito `España`**, porque una convocatoria estatal vale para cualquier región |
+| `region` | Las de esa comunidad autónoma **y también las de ámbito `España`**, porque una convocatoria estatal vale para cualquier región. Las de región `NULL` (locales sin comunidad conocida) solo salen sin este filtro |
 | `beneficiary` | Las de ese tipo **y también las `sin_especificar`** |
 | `deadline_after` | Plazo ese día o después **y también las que no tienen fecha de plazo** (`status = 'unknown'`; la BDNS a menudo da el plazo solo en texto) |
 | `include_closed` (por defecto `false`) | Con `false` se excluyen las `closed` (plazo anterior a hoy). Las `unknown` siguen apareciendo |
@@ -326,7 +326,12 @@ Errores en todos los servicios con el mismo formato: `{ "error": { "code": "NOT_
 **Cómo se mapea:**
 
 - `full_text` = extracto oficial `anuncios[].texto` sin HTML. Es el texto que se trocea para los embeddings y el que lee el LLM.
-- `region` = **una comunidad autónoma o `España`**, a partir del código NUTS (p. ej. `ES21 - PAÍS VASCO` → `País Vasco`, `ES243 - Zaragoza` → `Aragón`). Si la convocatoria afecta a varias comunidades o no tiene región, se usa `España`.
+- `region` = **una comunidad autónoma, `España` o `NULL`** (regla del 18 nov, en `worker/regions.py`):
+  1. Si los códigos NUTS dan una sola comunidad, esa (p. ej. `ES21 - PAÍS VASCO` → `País Vasco`, `ES243 - Zaragoza` → `Aragón`).
+  2. Si no (`ES - ESPAÑA`, `TODO EL MUNDO`, varias comunidades o ninguna), `España` **solo si el órgano es del Estado** (`organo.nivel1 = ESTADO`).
+  3. Si no, la comunidad del órgano convocante: la autonómica por su nombre; ayuntamientos y diputaciones con el catálogo de entidades locales de la BDNS (`/organos/agrupacion?idAdmon=L`, guardado en `worker/data/local_bodies.json`; se actualiza con `python -m worker.regions --update-catalog`); universidades y otros por el lugar del final del nombre ("Universidad de Alicante").
+  4. Si no se puede, `NULL`: solo aparece en búsquedas sin filtro de región.
+  Motivo: muchos ayuntamientos y universidades declaran `ES - ESPAÑA` en la BDNS y, como `España`, saltaban el filtro de región (hallazgo 1 de la 1.8).
 - `deadline` = `fechaFinSolicitud`; si es NULL, el plazo en texto (`textFin`) va a `deadline_text`.
 - `max_amount_eur` se queda a NULL; la interfaz muestra `budget_eur`.
 
@@ -455,6 +460,7 @@ INGEST_UPDATE_DAYS=14          # en las cargas nocturnas: últimos N días (reco
 | 3.3 | Alertas: job diario + `/internal/match` y aviso en la app de las coincidencias nuevas | sáb 5 – dom 6 dic | 3 h | 2.2, 1.6 |
 | 3.4 | *Opcional:* enriquecimiento con el BOE (la BDNS ya trae el extracto; **solo si todo lo anterior funciona**) | lun 7 dic | 2 h | 1.5 |
 | 3.5 | *Opcional:* asistente "¿Cumplo los requisitos?" con RAG | mar 8 dic (festivo) | 3 h | 3.1 |
+| 3.6 | *Opcional:* **reescritura de la consulta con el LLM** antes de embeberla, al estilo de las convocatorias ("quiero montar mi negocio" → "ayudas al autoempleo y al inicio de actividad"). Motivo: las consultas en primera persona puntúan peor (hallazgo 2 de `docs/search-eval.md`) | — | 2 h | 3.1, 1.6 |
 
 **Hecho cuando:** las convocatorias muestran su resumen IA y una alerta guardada detecta convocatorias nuevas.
 
@@ -523,6 +529,8 @@ INGEST_UPDATE_DAYS=14          # en las cargas nocturnas: últimos N días (reco
 
 | Fecha | Fase | Qué se ha hecho | Notas |
 | --- | --- | --- | --- |
+| 2026-11-18 | 1 | **Ajuste a la 1.8: región de las convocatorias locales.** `worker/regions.py` (sale de `normalize.py`): `España` solo para el Estado; las demás que declaran `ES`/`TODO EL MUNDO` toman la comunidad del órgano (nombre de la comunidad, catálogo de entidades locales de la BDNS en `worker/data/local_bodies.json`, o el lugar al final del nombre de la universidad); si no, `NULL`. `region` admite `NULL` en `GrantRecord` y en la API (`SearchResult`, `GrantDetail`); cabecera de embeddings "Ámbito: no especificado". Tarea opcional 3.6 (reescritura de la consulta) añadida. Inquilino/propietario apuntado como limitación conocida. +19 tests (84 en el worker), +2 (36 en search-service) | `--from-db`: 88 convocatorias cambian y se reindexan (233 fragmentos); 85 toman comunidad y 3 quedan a `NULL` (2 de la Universidad de Alcalá, de Madrid y Guadalajara, y "El Molar", que está en dos provincias). Solo quedan 20 `España`, todas del Estado. Erasmus en el País Vasco: ya no salen las otras universidades; acierta 1 de 5 (programa estatal "Luisa de Medrano"), que es lo que permiten los datos. El catálogo se pidió una vez a la BDNS (con caché de 30 días) |
+| 2026-11-18 | 1 | **1.8** `docs/search-eval.md`: 10 consultas en lenguaje natural (3 con filtro), cada una comprobada antes con SQL en grants-db, y juicio a mano del top 5. Script reproducible para la 4.2: `search-service/scripts/search_eval.py` (comprobación SQL + top 5, marcando los resultados que también encuentra el SQL) | Datos de la carga del 17 nov (1.748 convocatorias). **8 de 8 consultas con datos aciertan en el top 5; P@5 medio 70 %.** Las otras 2 no tienen datos relevantes (jóvenes agricultores, Erasmus en el País Vasco). **Hallazgos, pendientes de decidir:** (1) ~80 de las 108 convocatorias `España` son de ayuntamientos y universidades que declaran `ES`/`XXXX` en la BDNS y saltan el filtro de región; (2) las consultas en primera persona ("quiero montar mi negocio") puntúan peor; (3) las convocatorias solo con `fields` se encuentran peor, lo que apoya la 1.9; (4) la búsqueda no distingue inquilino de propietario. **La carga nocturna del 18 nov no se ha hecho** (a las 8:20 aún no había empezado): el portátil estuvo suspendido de 22:17 a 8:12 y, con la máquina virtual de Docker suspendida, el temporizador de APScheduler parece retrasarse lo que dura la suspensión |
 | 2026-11-17 | 1 | **Carga de recuperación** (ajuste a la 1.5): migración `005_ingest_runs.sql`; `worker/runs.py` guarda cada carga (`running` → `ok`/`failed`, con convocatorias nuevas y actualizadas, y el error si falla). Al arrancar, el worker marca como `failed` las `running` antiguas (solo si nadie tiene el *advisory lock*) y, si no hay carga `ok` en 24 h, lanza una de recuperación como tarea de APScheduler sin disparador (en segundo plano). La ventana crece si el hueco supera 14 días (máx. 30). `save_grants` cuenta nuevas y actualizadas (`RETURNING xmax = 0`). `last_ingest_ok_at` en `/health` de search-service y en `/api/health`. +9 tests (65 en el worker), +1 Vitest | Probado en Docker: una fila `running` de hace 2 días pasa a `failed` (`interrupted`) y la recuperación empieza enseguida ("last 14 days"); `/api/health` responde 200 durante la carga, con `last_ingest_ok_at: null` hasta que termine. El worker no tiene `/health` (no es servicio REST, decidido en la 0.3); la fecha la da search-service, que es quien puede leer grants-db. Columna `error` añadida a `ingest_runs` además de las pedidas |
 | 2026-11-17 | 1 | **1.7** search-service: `GET /grants/{bdns_code}` (modelo `GrantDetail`, `db.load_grant_detail`). OpenAPI revisado: `operationId` cortos (`search_grants`, `get_grant`, `health`), descripción del servicio y de cada etiqueta, todas las respuestas de error con el esquema común `ErrorResponse` (sin el `HTTPValidationError` de FastAPI) y un manejador de errores inesperados (500 `INTERNAL_ERROR`). `status` se calcula al leer, en SQL, a partir de `deadline`. +10 tests (34 en search-service) | Probado con datos reales: detalle completo, anulada con `status: cancelled`, 404 y 422 con el formato común, `/docs` en 200. El cálculo al leer ya hace falta: 31 convocatorias seguían como `open` en la tabla con el plazo vencido. **Problema detectado:** la carga del 17 nov a las 03:00 tampoco se hizo. Docker Desktop estaba cerrado, y al arrancar los contenedores el planificador empieza de cero y no recupera la carga perdida; `misfire_grace_time=None` solo ayuda si el contenedor sigue vivo mientras el equipo duerme |
 | 2026-11-16 | 1 | **Ajuste a la 1.5:** el planificador usa `misfire_grace_time=None` (antes 3.600 s) con `coalesce=True`: una carga perdida se hace en cuanto el equipo vuelve a estar en marcha, y varias perdidas se juntan en una. Sección 7 actualizada (cargas perdidas y cuándo lanzar una a mano). +1 test (56 en el worker) | Motivo: no se había hecho ninguna carga nocturna. El 14 nov los contenedores estaban parados, y el 16 nov el portátil estuvo suspendido de 23:52 a 12:04, así que con 1 h de margen la carga se daba por perdida. Carga manual pendiente: antes de la 1.8 |

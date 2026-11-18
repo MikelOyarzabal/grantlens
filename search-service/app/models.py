@@ -7,12 +7,17 @@ from pydantic import BaseModel, Field
 
 from common.models import BeneficiaryType, GrantStatus, Region
 
+REGION_DESCRIPTION = (
+    "Autonomous community of the grant, 'España' for grants of the State, or null for a local "
+    "grant whose community is not known (it only appears in searches without a region filter)"
+)
+
 
 class SearchResult(BaseModel):
     bdns_code: str = Field(examples=["916969"])
     title: str
     issuing_body: str | None
-    region: Region
+    region: Region | None = Field(description=REGION_DESCRIPTION)
     deadline: date | None = Field(description="Last day to apply; null if the BDNS only gives it as text")
     status: GrantStatus = Field(description="'open', 'closed' or 'unknown' (no deadline date)")
     score: float = Field(description="Cosine similarity of the best matching chunk (higher is better)")
@@ -31,7 +36,7 @@ class GrantDetail(BaseModel):
     bdns_code: str = Field(examples=["939853"])
     title: str
     issuing_body: str | None
-    region: Region
+    region: Region | None = Field(description=REGION_DESCRIPTION)
     beneficiary_types: list[BeneficiaryType]
     budget_eur: float | None = Field(description="Total budget of the call, in euros")
     open_date: date | None = Field(description="First day to apply")

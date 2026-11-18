@@ -37,6 +37,7 @@ DETAIL_CACHE_TTL = 7 * 24 * 3600  # details rarely change...
 # ...except that the official extract (anuncios) is usually added days after the grant
 # appears, so a cached detail without an extract is fetched again after one day.
 DETAIL_WITHOUT_EXTRACT_TTL = 24 * 3600
+CATALOG_CACHE_TTL = 30 * 24 * 3600  # the catalog of local bodies almost never changes
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 # Titles of grants given directly to a named entity, which a user cannot apply for.
@@ -144,6 +145,14 @@ class BdnsClient:
             return data
         data = self._fetch("/convocatorias", params)
         self._cache_write(name, data)
+        return data
+
+    def local_bodies(self) -> list[dict]:
+        """Catalog of local bodies as a tree: province (id = INE code) -> bodies. Used by regions.py."""
+        params = {"vpd": "GE", "idAdmon": "L"}
+        data = self._get("/organos/agrupacion", params, "organos-local", CATALOG_CACHE_TTL)
+        if not data:
+            raise BdnsError("Empty response from /organos/agrupacion")
         return data
 
     def fetch_competitive_grants(self, days: int, today: date | None = None) -> Iterator[dict]:

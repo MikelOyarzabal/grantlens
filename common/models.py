@@ -16,8 +16,8 @@ BeneficiaryType = Literal[
     "sin_especificar",  # BDNS: "SIN INFORMACION ESPECIFICA"
 ]
 
-# Values stored in grants.region: one autonomous community, or "España" for national grants
-# (and for grants that cover several communities). Must match COMMUNITIES in worker/normalize.py.
+# Values stored in grants.region: one autonomous community, or "España" for grants of the State.
+# NULL when a non-State grant cannot be placed (see worker/regions.py, whose COMMUNITIES must match).
 Region = Literal[
     "España",
     "Andalucía",
@@ -49,7 +49,7 @@ class GrantRecord(BaseModel):
     bdns_code: str
     title: str
     issuing_body: str | None = None
-    region: str  # an autonomous community or "España"
+    region: Region | None  # a community, "España" (State) or None (see worker/regions.py)
     beneficiary_types: list[BeneficiaryType] = []
     budget_eur: float | None = None
     max_amount_eur: float | None = None  # always None: the BDNS does not provide it

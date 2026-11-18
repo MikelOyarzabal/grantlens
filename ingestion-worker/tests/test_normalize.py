@@ -68,6 +68,9 @@ def test_deadline_date_gives_open_or_closed():
     assert to_record(detail, today=TODAY).deadline_text is None  # only kept when there is no date
 
 
+STATE = {"nivel1": "ESTADO", "nivel2": "MINISTERIO DE CULTURA"}
+
+
 @pytest.mark.parametrize(
     "names, expected",
     [
@@ -84,8 +87,8 @@ def test_deadline_date_gives_open_or_closed():
         ([], "España"),
     ],
 )
-def test_map_region(names, expected):
-    assert map_region(regions(*names)) == expected
+def test_map_region_of_state_grants(names, expected):
+    assert map_region(regions(*names), STATE) == expected
 
 
 def test_map_beneficiaries():

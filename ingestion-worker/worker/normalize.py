@@ -25,38 +25,11 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from common.models import BeneficiaryType, GrantRecord, GrantStatus
+from worker.regions import COMMUNITIES, NATIONAL, map_region  # noqa: F401 (re-exported)
 
 log = logging.getLogger(__name__)
 
 SOURCE_URL = "https://www.infosubvenciones.es/bdnstrans/GE/es/convocatoria/{code}"
-NATIONAL = "España"
-
-# NUTS 2 code -> autonomous community. Province codes (ES212 = Gipuzkoa) start with
-# their community's code (ES21 = País Vasco), so the first 4 characters are enough.
-COMMUNITIES = {
-    "ES11": "Galicia",
-    "ES12": "Asturias",
-    "ES13": "Cantabria",
-    "ES21": "País Vasco",
-    "ES22": "Navarra",
-    "ES23": "La Rioja",
-    "ES24": "Aragón",
-    "ES30": "Comunidad de Madrid",
-    "ES41": "Castilla y León",
-    "ES42": "Castilla-La Mancha",
-    "ES43": "Extremadura",
-    "ES51": "Cataluña",
-    "ES52": "Comunidad Valenciana",
-    "ES53": "Islas Baleares",
-    "ES61": "Andalucía",
-    "ES62": "Región de Murcia",
-    "ES63": "Ceuta",
-    "ES64": "Melilla",
-    "ES70": "Canarias",
-}
-# NUTS 1 codes that contain a single community. Any other NUTS 1 code (ES2 = Noreste...)
-# covers several communities, so the grant is treated as national.
-SINGLE_COMMUNITY_NUTS1 = {"ES3": "ES30", "ES7": "ES70"}
 
 # BDNS beneficiary categories (catalog /beneficiarios), matched by their first words.
 BENEFICIARY_TYPES: list[tuple[str, BeneficiaryType]] = [
@@ -91,21 +64,6 @@ def strip_html(text: str | None) -> str | None:
     text = re.sub(r"[-]", "•", text)
     lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
     return _clean("\n".join(line for line in lines if line))
-
-
-def community_of(nuts: str) -> str | None:
-    """'ES212 - Gipuzkoa' -> 'País Vasco'. None if it is not a single community."""
-    code = nuts.split(" - ")[0].strip().upper()
-    code = SINGLE_COMMUNITY_NUTS1.get(code, code)
-    return COMMUNITIES.get(code[:4]) if len(code) >= 4 else None
-
-
-def map_region(regions: list[dict]) -> str:
-    """One autonomous community, or 'España' if national, several, or unknown."""
-    communities = {community_of(r.get("descripcion") or "") for r in regions}
-    if len(communities) == 1 and None not in communities:
-        return communities.pop()
-    return NATIONAL
 
 
 def map_beneficiaries(types: list[dict]) -> list[BeneficiaryType]:
@@ -153,7 +111,7 @@ def to_record(detail: dict, today: date | None = None) -> GrantRecord:
         bdns_code=code,
         title=detail["descripcion"].strip(),
         issuing_body=_clean(organo.get("nivel3")) or _clean(organo.get("nivel2")),
-        region=map_region(detail.get("regiones") or []),
+        region=map_region(detail.get("regiones") or [], organo),
         beneficiary_types=map_beneficiaries(detail.get("tiposBeneficiarios") or []),
         budget_eur=detail.get("presupuestoTotal"),
         open_date=_parse_date(detail.get("fechaInicioSolicitud")),
