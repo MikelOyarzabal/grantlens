@@ -2,7 +2,10 @@
 
 Which text is embedded (text_source):
 - 'extract': a short header + the official extract (grants.full_text), when there is one.
-- 'fields':  the same header + structured fields from the BDNS record, when there is not.
+- 'pdf':     the same header + the text of the call's PDF (grants.pdf_text, task 1.9), when
+             there is no extract but the PDF has text.
+- 'fields':  the same header + structured fields from the BDNS record, when there is neither.
+An extract that arrives later wins over the PDF text: the hash changes and the grant is re-indexed.
 
 The header (title, region, beneficiaries, deadline) is part of the text on purpose: the
 values used as Qdrant filters are then covered by text_hash, so any change re-indexes.
@@ -59,6 +62,7 @@ class GrantToIndex:
     regulatory_bases: str | None  # raw->>'descripcionBasesReguladoras'
     start_text: str | None  # raw->>'textInicio'
     text_hash: str | None = None  # what is currently in Qdrant
+    pdf_text: str | None = None  # text of the call's PDF, when there is no extract (task 1.9)
 
 
 # ---------- text ----------
@@ -80,6 +84,8 @@ def build_text(grant: GrantToIndex) -> tuple[str, str]:
 
     if grant.full_text:
         return "\n".join(lines) + "\n\n" + grant.full_text, "extract"
+    if grant.pdf_text:
+        return "\n".join(lines) + "\n\n" + grant.pdf_text, "pdf"
 
     fields = [
         ("Finalidad", grant.purpose),
@@ -210,7 +216,7 @@ def index_grants(
 SELECT_SQL = """
 SELECT bdns_code, title, region, beneficiary_types, deadline, deadline_text, full_text,
        issuing_body, raw->>'descripcionFinalidad', raw->>'descripcionBasesReguladoras',
-       raw->>'textInicio', text_hash
+       raw->>'textInicio', text_hash, pdf_text
 FROM grants
 ORDER BY bdns_code
 """

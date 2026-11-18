@@ -1,7 +1,8 @@
 """Search evaluation (tasks 1.8 and 4.2). See docs/search-eval.md.
 
 For each test query it prints:
-  1. the SQL check: grants in grants-db whose title or extract matches a regex for the topic,
+  1. the SQL check: grants in grants-db whose title or text (the extract, or the PDF text when
+     there is no extract) matches a regex for the topic,
      with the same filters the search applies (not cancelled, not closed, region, beneficiary);
   2. the top 5 of /grants/search, with "*" on hits that the SQL check also found.
 
@@ -52,7 +53,7 @@ SELECT bdns_code, title, region,
 FROM grants
 WHERE status <> 'cancelled'
   AND (deadline IS NULL OR deadline >= current_date)
-  AND (title ~* %(re)s OR coalesce(full_text, '') ~* %(re)s)
+  AND (title ~* %(re)s OR coalesce(full_text, pdf_text, '') ~* %(re)s)
   AND (%(region)s::text IS NULL OR region IN (%(region)s, 'España'))
   AND (%(benef)s::text IS NULL OR %(benef)s = ANY(beneficiary_types)
        OR beneficiary_types = '{}' OR 'sin_especificar' = ANY(beneficiary_types))

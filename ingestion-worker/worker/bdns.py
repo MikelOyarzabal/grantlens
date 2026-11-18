@@ -38,6 +38,7 @@ DETAIL_CACHE_TTL = 7 * 24 * 3600  # details rarely change...
 # appears, so a cached detail without an extract is fetched again after one day.
 DETAIL_WITHOUT_EXTRACT_TTL = 24 * 3600
 CATALOG_CACHE_TTL = 30 * 24 * 3600  # the catalog of local bodies almost never changes
+DOCUMENT_CACHE_TTL = 365 * 24 * 3600  # a published document does not change (a new one gets a new id)
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 # Titles of grants given directly to a named entity, which a user cannot apply for.
@@ -155,6 +156,20 @@ class BdnsClient:
             raise BdnsError("Empty response from /organos/agrupacion")
         return data
 
+    def document_text(self, document_id: int) -> str | None:
+        """Text of one of a grant's documents (detail `documentos[].id`), or None if it has none.
+        The extracted text is cached, not the PDF (about 1 GB for all the grants)."""
+        from worker.pdf_text import extract_text
+
+        name = f"doc-{document_id}"
+        hit, data = self._cache_read(name, DOCUMENT_CACHE_TTL)
+        if hit:
+            return (data or {}).get("text")
+        content = self._fetch("/convocatorias/documentos", {"idDocumento": document_id}, binary=True)
+        text = extract_text(content) if content else None
+        self._cache_write(name, {"text": text})
+        return text
+
     def fetch_competitive_grants(self, days: int, today: date | None = None) -> Iterator[dict]:
         """Details of the competitive calls received in the last `days` days."""
         today = today or date.today()
@@ -199,7 +214,7 @@ class BdnsClient:
         self._cache_write(cache_name, data)
         return data
 
-    def _fetch(self, path: str, params: dict) -> dict | None:
+    def _fetch(self, path: str, params: dict, binary: bool = False) -> dict | bytes | None:
         error = ""
         for attempt in range(1, self.max_retries + 1):
             self._throttle()
@@ -209,7 +224,7 @@ class BdnsClient:
                 error = type(exc).__name__
             else:
                 if res.status_code == 200:
-                    return res.json()
+                    return res.content if binary else res.json()
                 if res.status_code == 204:
                     return None
                 if res.status_code not in RETRY_STATUSES:

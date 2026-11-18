@@ -33,6 +33,10 @@ class FakeDB:
         elif "WHERE status = 'ok'" in sql:  # last_ok_run
             ok = sorted((r for r in self.ingest_runs if r["status"] == "ok"), key=lambda r: r["finished_at"])
             value = (ok[-1]["started_at"], ok[-1]["finished_at"]) if ok else None
+        elif "finished_at IS NOT NULL" in sql:  # last_failure_at
+            done = [r for r in self.ingest_runs if r.get("finished_at") and r.get("error") != "interrupted"]
+            last = max(done, key=lambda r: r["finished_at"], default=None)
+            value = (last["status"], last["finished_at"]) if last else None
         elif "error = 'interrupted'" in sql:  # MARK_INTERRUPTED_SQL
             for row in self.ingest_runs:
                 if row["status"] == "running":
@@ -115,6 +119,22 @@ def test_failed_runs_do_not_count_as_recent():
     assert main.catch_up_due(FakeDB(ingest_runs=[ok_run(hours_ago=30), failed]), now=NOW) is True
 
 
+def failed_run(minutes_ago: float, error: str = "BdnsError: GET /convocatorias failed") -> dict:
+    finished = NOW - timedelta(minutes=minutes_ago)
+    return {"id": 9, "status": "failed", "started_at": finished, "finished_at": finished, "error": error}
+
+
+@pytest.mark.parametrize("minutes_ago, due", [(20, False), (59, False), (61, True)])
+def test_after_a_failed_run_the_next_attempt_waits_an_hour(minutes_ago, due):
+    db = FakeDB(ingest_runs=[ok_run(hours_ago=30), failed_run(minutes_ago)])
+    assert main.catch_up_due(db, now=NOW) is due
+
+
+def test_a_run_cut_off_by_a_shutdown_does_not_delay_the_catch_up():
+    db = FakeDB(ingest_runs=[ok_run(hours_ago=30), failed_run(minutes_ago=1, error="interrupted")])
+    assert main.catch_up_due(db, now=NOW) is True
+
+
 def test_catch_up_when_there_has_never_been_a_successful_run():
     assert main.catch_up_due(FakeDB(grants_empty=True), now=NOW) is True
 
@@ -191,6 +211,7 @@ def quiet_run(monkeypatch):
     """run_ingestion without BDNS, Postgres upserts or Qdrant."""
     monkeypatch.setattr(main, "save_grants", lambda conn, records: SaveStats(new=3, updated=5))
     monkeypatch.setattr(main, "refresh_statuses", lambda conn: 0)
+    monkeypatch.setattr(main.pdf_text, "fill_pdf_texts", lambda conn, bdns: 0)
     monkeypatch.setattr(main.chunk_embed, "run", lambda conn, qdrant, embedder: [])
 
 

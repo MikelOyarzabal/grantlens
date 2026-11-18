@@ -190,6 +190,9 @@ The relevant Q6 grants that the SQL check found and the search missed are mostly
 The ones that were found (940878, 941669) have an extract. With only the title and a few fields, a grant has
 less text to match. 58 % of the data is `fields` only. This is the case for task **1.9 (PDF text)**.
 
+**Done on 18 Nov (task 1.9), see "After task 1.9" below.** 939 of the 1,005 grants without an extract now have
+the text of their PDF, and Q6 went from 1/5 to 4/5.
+
 ### 4. Known limitation: the search does not know who applies
 
 - In Q3, grants for landlords appear next to grants for tenants.
@@ -198,6 +201,48 @@ less text to match. 58 % of the data is `fields` only. This is the case for task
 The `beneficiary` filter helps only partly, because a landlord and a tenant are both `persona_fisica`.
 **Not going to be fixed** (decided on 18 Nov). The AI summary (task 3.1) will make the difference visible in the
 detail view.
+
+## After task 1.9: PDF text (18 Nov)
+
+**What changed in the data.**
+
+- The text of the call's PDF (`worker/pdf_text.py`, pypdf, no OCR) was taken for the 1,005 grants without an
+  official extract.
+- 939 got a text, on average 7,400 characters (at most 8,000). They are now embedded with `text_source = 'pdf'`.
+- 64 had no extractable text (scanned PDFs, no call document, only annexes) and stay `fields`. Two more could not
+  be downloaded and will be tried again by the next run.
+- Text sources are now 742 `extract`, 939 `pdf` and 67 `fields`, against 742 and 1,006 before.
+- Qdrant grew from about 5,200 to 14,741 chunks (10,479 new chunks for the 939 grants). A search still answers
+  in 0.04–0.1 s.
+
+**Change in the SQL check.** `search_eval.py` now also looks in `pdf_text`. That is why the candidate counts
+went up (e.g. Q6: from 133 to 354). The relevance of each hit is still judged by hand, as before.
+
+**Comparison.** "Before" is after the region fix of finding 1, so that only the PDF text changes between the two
+columns. For Q2–Q10 it is the same top 5 as in the first evaluation.
+
+| # | Query | P@5 before | P@5 after | What changed in the top 5 |
+| --- | --- | --- | --- | --- |
+| 1 | Erasmus (País Vasco) | 1/5 | 1/5 | Same top 5. Still no Erasmus call open to Basque students |
+| 2 | Música / conservatorio | 4/5 | 4/5 | Three conservatory or music-school grants (939359, 937321, 938750) come in. Out go two music-study grants (935758, 942781), the bands contest and the Cariñena study grants. New ✘ at #1: 935762, a school-transport grant (Cervo) |
+| 3 | Alquiler jóvenes | 2/5 | **4/5** | 939400 (rent grants for young people, Iurreta) and 940458 (rent grants, Peligros), both `pdf`, replace the two landlord grants |
+| 4 | Contratar desempleados | 4/5 | 4/5 | 936108 (Viana, hiring grants, `pdf`) comes in; 938729 drops out |
+| 5 | Festivales (asociaciones) | 5/5 | 4/5 | 940366 (El Casar, social welfare associations, `pdf`) pushes out 937804 (festivals in rural towns) |
+| 6 | Montar un negocio | 1/5 | **4/5** | 935373 (self-employment), 941228 (entrepreneurship), 936640 (self-employed), 937790 (new self-employed), all `pdf` |
+| 7 | Jóvenes agricultores | 0/5 | 0/5 | Still no data. The 13 SQL matches only mention "relevo generacional" or young farmers as a scoring criterion |
+| 8 | Predoctoral | 4/5 | 3/5 | 939490 (doctoral theses, La Rioja ✔) comes in, but so does 939679 (doctorate prizes ✘), and the two Madrid predoctoral contracts drop out |
+| 9 | Discapacidad / dependencia | 3/5 | **4/5** | 935711 (care of dependent people, Madrid, `pdf`) replaces 935045 (job training) |
+| 10 | Comedor y libros | 5/5 | 5/5 | Two more book grants (937519, 935971, `pdf`); still no school-meal grant |
+| | **8 queries with data (Q2–Q6, Q8–Q10)** | **28/40 (70 %)** | **32/40 (80 %)** | Hit@5 8/8 in both |
+| | **All 10** | 29/50 | 33/50 | Hit@5 9/10 in both |
+
+**Reading the comparison.**
+
+- The PDF text helps most when the relevant grants had no extract. Q6 ("montar un negocio") was the worst query
+  and is now one of the best: its relevant grants were nearly all `fields`.
+- The drops are small (Q5, Q8). Longer texts mention more topics, so some grants that are only partly related now
+  rank higher. Example: a social-welfare call for associations in Q5.
+- Q7 shows the limit: no search can find grants that are not in the data.
 
 ## Next evaluation (task 4.2)
 

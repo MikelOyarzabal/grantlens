@@ -1,6 +1,7 @@
 """Ingestion worker entry point.
 
-One ingestion run = BDNS download -> grants-db (normalize) -> statuses -> Qdrant (chunk_embed).
+One ingestion run = BDNS download -> grants-db (normalize) -> statuses -> PDF text of grants
+without an extract (pdf_text) -> Qdrant (chunk_embed).
 
     python -m worker.main               # scheduler: runs every night (INGEST_CRON)
     python -m worker.main --once        # one run now, then exit
@@ -16,7 +17,7 @@ How many days back each run looks:
 Catch-up: at start-up and then every 15 minutes, the worker checks whether there has been a
 successful run in the last 24 h. If not (the laptop was off or asleep at 03:00, Docker was
 closed, the nightly run failed...), a run starts right away, in the scheduler's background
-thread. One check covers restarts, sleep and a missed 03:00 run. Every run is recorded in
+thread. After a failed run it waits an hour, so a BDNS outage is retried once an hour. One check covers restarts, sleep and a missed 03:00 run. Every run is recorded in
 ingest_runs (worker/runs.py), and the advisory lock keeps it apart from the nightly run.
 
 Why not rely on the 03:00 job alone: while the laptop sleeps, Docker's virtual machine is
@@ -41,7 +42,7 @@ from qdrant_client import QdrantClient
 
 from common.embeddings import Embedder, SentenceTransformerEmbedder
 from common.migrate import run_migrations
-from worker import chunk_embed, runs
+from worker import chunk_embed, pdf_text, runs
 from worker.bdns import BdnsClient, client_from_env
 from worker.normalize import refresh_statuses, save_grants, to_record
 
@@ -83,6 +84,7 @@ def run_ingestion(
 
             saved = save_grants(conn, (to_record(d) for d in bdns.fetch_competitive_grants(days)))
             changed = refresh_statuses(conn)
+            with_pdf = pdf_text.fill_pdf_texts(conn, bdns)
             indexed = chunk_embed.run(conn, qdrant, embedder)
         except Exception as exc:
             runs.fail_run(conn, run_id, f"{type(exc).__name__}: {exc}")
@@ -91,8 +93,8 @@ def run_ingestion(
 
         log.info(
             "Ingestion finished in %.0f s: %s new and %s updated grants, %s statuses changed, "
-            "%s re-indexed. %s",
-            time.monotonic() - started, saved.new, saved.updated, changed, len(indexed), bdns.stats,
+            "%s with new PDF text, %s re-indexed. %s",
+            time.monotonic() - started, saved.new, saved.updated, changed, with_pdf, len(indexed), bdns.stats,
         )  # fmt: skip
         return True
     finally:
@@ -150,14 +152,22 @@ def build_scheduler(cron: str, now: datetime | None = None) -> BlockingScheduler
 
 
 def catch_up_due(conn: psycopg.Connection, now: datetime | None = None) -> bool:
-    """Tidy up interrupted runs, and tell whether no run succeeded in the last 24 h."""
+    """Tidy up interrupted runs, and tell whether a catch-up run should start now: no run
+    succeeded in the last 24 h, and the last run did not fail in the last hour."""
     interrupted = runs.mark_interrupted_runs(conn)
     if interrupted:
         log.warning("Marked %s interrupted ingestion run(s) as failed", interrupted)
 
+    now = now or datetime.now(timezone.utc)
     _, last_ok_at = runs.last_ok_run(conn)
-    if not runs.needs_catch_up(last_ok_at, now or datetime.now(timezone.utc)):
+    if not runs.needs_catch_up(last_ok_at, now):
         log.debug("Last successful ingestion: %s; no catch-up needed", last_ok_at)
+        return False
+    # A run that failed less than an hour ago (e.g. the BDNS is down): wait, so a failing
+    # source is tried once an hour. Runs cut off by a shutdown do not count.
+    failure_at = runs.last_failure_at(conn)
+    if runs.failed_recently(failure_at, now):
+        log.info("Last ingestion failed at %s; next catch-up attempt after an hour", failure_at)
         return False
     log.info("Last successful ingestion: %s; starting a catch-up run now", last_ok_at)
     return True

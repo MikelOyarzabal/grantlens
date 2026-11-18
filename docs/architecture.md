@@ -25,10 +25,11 @@ Verified on **2026-11-09** (task 1.1) with real calls.
 | Grant detail | `GET /convocatorias?vpd=GE&numConv={bdns_code}` | Full record. **HTTP 204 with an empty body** if the code does not exist |
 | Beneficiary types (catalog) | `GET /beneficiarios?vpd=GE` | 5 fixed values, see below |
 | Regions (catalog) | `GET /regiones?vpd=GE` | NUTS tree for all of the EU; slow (~7 s), call once |
+| A grant's document (task 1.9) | `GET /convocatorias/documentos?idDocumento={documentos[].id}` | The file itself (`application/octet-stream`; PDF in ~94 % of cases, some `.docx`). Detail `documentos[]` gives `id`, `descripcion` ("Documento de la convocatoria en español", "Anexo I"...), `nombreFic` and `long` (bytes; median 300 KB, up to 20 MB). Only the text is cached, see `worker/pdf_text.py` |
 | Local bodies (catalog) | `GET /organos/agrupacion?vpd=GE&idAdmon=L` | Tree province → local bodies. Saved as `worker/data/local_bodies.json` (see "Region mapping" below) |
 
 Endpoints we do **not** need: `/convocatorias/ultimas` (same as search without filters),
-`/convocatorias/documentos` and `/convocatorias/pdf` (binary PDFs), `/concesiones/*`
+`/convocatorias/pdf` ("la convocatoria en formato pdf" by portal id; not tried, the documents above are the call's own files), `/concesiones/*`
 (awarded grants, not open calls), `/suscripciones/*` (BDNS's own e-mail alerts, needs an account).
 
 ### Search parameters (`/convocatorias/busqueda`)
