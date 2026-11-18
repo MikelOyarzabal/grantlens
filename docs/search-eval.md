@@ -1,0 +1,205 @@
+# Search evaluation
+
+Task 1.8 (2026-11-18). To be repeated in task 4.2.
+
+## Method
+
+- **Data:** grants-db after the load of 2026-11-17 (`last_ingest_ok_at` = 16:21 UTC). It holds 1,748 competitive
+  grants: 569 open, 226 closed, 950 with no deadline date (`unknown`) and 3 cancelled. Of these, 742 have the
+  official extract (`text_source = 'extract'`) and 1,006 only the structured fields (`fields`).
+- **Queries:** 10 needs written the way a user would write them, covering students, families, associations,
+  companies, self-employed people and researchers. Three of them use a filter (`region` or `beneficiary`).
+- **SQL check first.** Before reading the results, each query has a regex on the title and the extract of
+  the grants, run with the same filters the search applies (not cancelled, not closed, region + `España`,
+  beneficiary + unspecified). This shows whether relevant data exists at all. It separates "the search fails"
+  from "there are no grants for this".
+- **Search:** `GET /grants/search?q=…&limit=5`, default options (`include_closed=false`).
+- **Judgement by hand.** Each of the top 5 counts as relevant (✔) if it matches the need *and* the person
+  could apply (right kind of beneficiary). It counts as not relevant (✘) otherwise. A grant of another town or
+  university is still ✔ when no region filter is set: the search does not know where the user lives.
+- **Metrics:**
+  - **Hit@5:** the top 5 has at least one relevant grant.
+  - **P@5:** relevant grants out of 5.
+
+The script is [`search-service/scripts/search_eval.py`](../search-service/scripts/search_eval.py). It prints the
+SQL check and the top 5 of each query:
+
+```powershell
+Get-Content -Raw search-service/scripts/search_eval.py | docker compose exec -T -e PYTHONIOENCODING=utf-8 search-service python -
+```
+
+## Results
+
+| # | Query | Filters | SQL: relevant grants exist? | Hit@5 | P@5 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | soy estudiante de máster en Bilbao y quiero irme de Erasmus | `region=País Vasco` | No grant from the Basque Country. The 11 matches are other universities' Erasmus calls, wrongly tagged `España` | ✘ | 0/5 |
+| 2 | becas para estudiar música en un conservatorio | — | Yes, 41 | ✔ | 4/5 |
+| 3 | ayudas para el alquiler de vivienda para jóvenes | — | Yes, 36 | ✔ | 2/5 |
+| 4 | subvención a empresas por contratar a personas desempleadas | — | Yes, 53 | ✔ | 4/5 |
+| 5 | ayudas para asociaciones que organizan festivales y actividades culturales | `beneficiary=asociacion` | Yes, 35 | ✔ | 5/5 |
+| 6 | quiero montar mi propio negocio como autónomo | — | Yes, 133 (38 with it in the title) | ✔ | 1/5 |
+| 7 | ayudas para jóvenes agricultores que se incorporan al campo | — | **Almost none**. The one young-farmer call (Andalucía, 937392) is closed; only 938096 (Oiartzun, primary sector) is close | ✘ | 0/5 |
+| 8 | contrato predoctoral para hacer el doctorado | — | Yes, 14 | ✔ | 4/5 |
+| 9 | ayudas para personas con discapacidad o en situación de dependencia | `beneficiary=persona_fisica` | Yes, 52 | ✔ | 3/5 |
+| 10 | ayudas para el comedor escolar y los libros de texto de mis hijos | — | Yes, 46 | ✔ | 5/5 |
+
+**Summary**
+
+- **8 of the 8 queries with data find a relevant grant in the top 5**, with a mean P@5 of 28/40 = **70 %**.
+- The other two have no relevant data, which the SQL check confirms. The search cannot do better there:
+  - **Q7:** the data has no open grant of that kind.
+  - **Q1:** the data has nothing for the Basque Country, but the Erasmus calls of other universities showed up
+    because of a region mapping problem (finding 1, fixed the same day: Q1 now has Hit@5 ✔ with 1/5).
+- Counting all 10 queries: Hit@5 = 8/10.
+- Response time: 0.1–0.2 s per query.
+
+### Detail of the top 5
+
+✔ relevant, ✘ not relevant. In brackets: the reason for ✘.
+
+1. **Erasmus (País Vasco).** All five are Erasmus or international mobility calls of the universities of Salamanca,
+   Alicante and the UPV of Valencia. They are on topic but **only for their own students**, so not for a student in
+   Bilbao: ✘✘✘✘✘. They show up because they are tagged `España` (finding 1).
+2. **Música.**
+   - ✔ 938762, Requena prizes for students of music and other studies.
+   - ✔ 935758, Beriain grants for music studies.
+   - ✔ 942781, municipal grants for music studies.
+   - ✘ 935646, bands contest (for bands, not students).
+   - ✔ 935989, Cariñena study grants, which include music.
+3. **Alquiler jóvenes.**
+   - ✘ 935308, buying a rented home.
+   - ✔ 941665, rent payment for young people in Ascó.
+   - ✔ 939817, Etxebarri grants to help young people leave home.
+   - ✘ 936628, for owners who rent out their homes.
+   - ✘ 938475, "Vivienda Activa Leioa", also for owners.
+
+   The results stick to the "alquiler" topic, but **the search does not tell tenant from owner**.
+4. **Contratar desempleados.**
+   - ✘ 941806, creating social-integration companies (not hiring).
+   - ✔ 935302, hiring people at risk of exclusion.
+   - ✔ 938097, hiring unemployed people.
+   - ✔ 938729, employment plan for non-profits.
+   - ✔ 935301, hiring in social-integration companies.
+5. **Festivales (asociaciones).** All five are cultural-activity or festival grants for non-profit associations
+   (Murcia, Alfajarín, Galicia and two in Cataluña): ✔✔✔✔✔.
+6. **Montar un negocio.**
+   - ✘ 936422, shops in rural villages.
+   - ✘ 939653, support for existing SMEs.
+   - ✘ 936628, rental housing.
+   - ✔ 940878, new economic activity in the Basque Country.
+   - ✘ 937353, business development in Andújar.
+
+   Scores are low (0.37–0.44, against 0.6–0.8 in the other queries). See finding 2.
+7. **Jóvenes agricultores.** The top 5 are farming grants (A Coruña associations, modernising farms, horse breeding,
+   Formentera, and a women-in-rural-areas prize), but none of them is about young farmers starting out: ✘✘✘✘✘.
+   The search finds the right sector, and the data has nothing better.
+8. **Predoctoral.**
+   - ✔ 940858, industrial doctorates (Valencia).
+   - ✔ 936386, research staff training (Murcia).
+   - ✘ 936309, ONCE-CRUE paid internships.
+   - ✔ 937913 and ✔ 937912, Madrid predoctoral contracts (disability quota and general quota).
+9. **Discapacidad / dependencia.**
+   - ✔ 940198, therapy for children with disabilities.
+   - ✘ 938636, spa programme for older people.
+   - ✔ 937616, Albal grants for people with disabilities.
+   - ✔ 935488, transport pass for over-65s and people with disabilities.
+   - ✘ 935045, job-training grants (Vélez-Málaga).
+10. **Comedor y libros.** Five grants for school books and materials (Remolinos, Galicia, Covelo, Comunidad
+    Valenciana, and an infant-school grant): ✔✔✔✔✔. No school-meal grant appears, though there are some
+    (937394, 939494). The query asks for two things and the books ones win.
+
+## Findings
+
+### 1. Local grants tagged as national (`España`) passed every region filter — fixed on 18 Nov
+
+In the BDNS many **town councils and universities** give `ES - ESPAÑA` or `XXXX - TODO EL MUNDO` as their region,
+so `normalize.py` mapped them to `España`. Of the 108 grants with region `España`, the issuing body was:
+
+| `organo.nivel1` | Grants |
+| --- | --- |
+| LOCAL (town councils) | 49 |
+| OTROS (universities and others) | 33 |
+| ESTADO | 20 |
+| AUTONOMICA | 6 |
+
+So about 80 of them were not national, and because the region filter includes `España` they appeared for any
+region. This is why Q1 returned the University of Alicante's Erasmus to a student in Bilbao.
+
+**Fix** (`ingestion-worker/worker/regions.py`):
+
+- `España` is now kept only for grants of the State.
+- Other grants that give `ES` or `XXXX` get the community of their issuing body:
+  - regional bodies: from the community's name;
+  - town and provincial councils: from the BDNS catalog of local bodies (`/organos/agrupacion?idAdmon=L`, saved in
+    `worker/data/local_bodies.json`);
+  - universities and others: from the place at the end of their name ("Universidad de Alicante").
+- If no community can be found, the region is `NULL`, and the grant only appears in searches without a region filter.
+
+After `python -m worker.normalize --from-db`:
+
+- 88 grants changed and were re-embedded.
+- 85 of them got their community, and 3 got `NULL`: 2 from the Universidad de Alcalá (Madrid and Guadalajara)
+  and 1 from "El Molar", a name found in two provinces.
+- Only the 20 State grants are still `España`.
+
+**Q1 after the fix:** the other universities' Erasmus calls no longer appear. The top 5 is now:
+
+| # | Grant | Relevant? |
+| --- | --- | --- |
+| 1 | 938416, CIS postgraduate course | ✘ |
+| 2 | 936148, IGN training grants | ✘ |
+| 3 | 942269, "Luisa de Medrano" State mobility programme for university students | ✔ |
+| 4 | 935789, Amurrio grants for young unemployed people | ✘ |
+| 5 | 936166, vocational training prizes | ✘ |
+
+Hit@5 is ✔ and P@5 is 1/5, and every result can now be used from the Basque Country. The data still has no
+Erasmus call open to Basque students, so this is as good as the data allows. The other 9 queries have no region
+filter and give the same top 5.
+
+### 2. First-person queries score lower
+
+"quiero montar mi propio negocio como autónomo" (Q6) gets weak results, but the same need written the way the
+calls are written works much better:
+
+| Query | Relevant grants in the top 5 |
+| --- | --- |
+| quiero montar mi propio negocio como autónomo | 940878 |
+| ayudas para autónomos que inician su actividad | 938097 (line 2: unemployed people who become self-employed), 936649 (LEADER entrepreneurship), 941669 (self-employment in Almatret) |
+| subvención para emprendedores que crean una empresa | 936259 (entrepreneurship and business succession) |
+
+The embedding model compares the user's words with the official text. Informal phrasing ("montar un negocio")
+is further from "fomento del autoempleo" than a formal phrasing.
+
+Possible improvements, none applied:
+
+- In phase 3, have the LLM rewrite the query in the style of the calls before embedding it. This is now the
+  optional task 3.6 in PLAN.md (decided on 18 Nov).
+- Try a model trained for asymmetric search (question → document), such as `multilingual-e5`.
+
+### 3. Grants with no extract are found less often
+
+The relevant Q6 grants that the SQL check found and the search missed are mostly `fields` only:
+
+| Grant | Text source |
+| --- | --- |
+| 936809 Plan Emprende | fields |
+| 942598 new self-employed in Cataluña | fields |
+| 939213 cheque emprendedor | fields |
+| 935720 Vila… self-employed | fields |
+
+The ones that were found (940878, 941669) have an extract. With only the title and a few fields, a grant has
+less text to match. 58 % of the data is `fields` only. This is the case for task **1.9 (PDF text)**.
+
+### 4. Known limitation: the search does not know who applies
+
+- In Q3, grants for landlords appear next to grants for tenants.
+- In Q4, a grant to create companies appears next to grants for hiring.
+
+The `beneficiary` filter helps only partly, because a landlord and a tenant are both `persona_fisica`.
+**Not going to be fixed** (decided on 18 Nov). The AI summary (task 3.1) will make the difference visible in the
+detail view.
+
+## Next evaluation (task 4.2)
+
+Repeat the same 10 queries with the same script after the changes of phases 2 and 3.
+Add a column with the new P@5.
