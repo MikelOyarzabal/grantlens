@@ -13,9 +13,15 @@ How many days back each run looks:
   If the last successful run is older than that, the window grows to cover the gap
   (at most INGEST_INITIAL_DAYS).
 
-Catch-up: when the worker starts and there is no successful run in the last 24 h (the
-laptop was off at 03:00, Docker was closed...), one run starts right away, in the
-scheduler's background thread. Every run is recorded in ingest_runs (worker/runs.py).
+Catch-up: at start-up and then every 15 minutes, the worker checks whether there has been a
+successful run in the last 24 h. If not (the laptop was off or asleep at 03:00, Docker was
+closed, the nightly run failed...), a run starts right away, in the scheduler's background
+thread. One check covers restarts, sleep and a missed 03:00 run. Every run is recorded in
+ingest_runs (worker/runs.py), and the advisory lock keeps it apart from the nightly run.
+
+Why not rely on the 03:00 job alone: while the laptop sleeps, Docker's virtual machine is
+suspended and APScheduler's timer stops with it, so the nightly job fires hours late. A
+15-minute job makes the scheduler wake up at most 15 minutes after the machine does.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 from qdrant_client import QdrantClient
 
 from common.embeddings import Embedder, SentenceTransformerEmbedder
@@ -118,7 +125,7 @@ def scheduled_job() -> None:
         log.exception("Ingestion run failed")
 
 
-def build_scheduler(cron: str) -> BlockingScheduler:
+def build_scheduler(cron: str, now: datetime | None = None) -> BlockingScheduler:
     scheduler = BlockingScheduler(timezone=TIMEZONE)
     scheduler.add_job(
         scheduled_job,
@@ -130,24 +137,41 @@ def build_scheduler(cron: str) -> BlockingScheduler:
         # it wakes up (with a limit, a run missed by more than that is skipped until next night).
         misfire_grace_time=None,
     )
+    scheduler.add_job(
+        catch_up_job,
+        IntervalTrigger(seconds=runs.CATCH_UP_CHECK_EVERY.total_seconds(), timezone=TIMEZONE),
+        id="catch-up",
+        next_run_time=now or datetime.now(ZoneInfo(TIMEZONE)),  # first check right at start-up
+        max_instances=1,  # a check that is running a catch-up is not started again
+        coalesce=True,
+        misfire_grace_time=None,
+    )
     return scheduler
 
 
-def add_catch_up_job(scheduler: BlockingScheduler, conn: psycopg.Connection, now: datetime | None = None) -> bool:
-    """At start-up: tidy up interrupted runs, and run now if no run succeeded in the last 24 h."""
+def catch_up_due(conn: psycopg.Connection, now: datetime | None = None) -> bool:
+    """Tidy up interrupted runs, and tell whether no run succeeded in the last 24 h."""
     interrupted = runs.mark_interrupted_runs(conn)
     if interrupted:
         log.warning("Marked %s interrupted ingestion run(s) as failed", interrupted)
 
     _, last_ok_at = runs.last_ok_run(conn)
     if not runs.needs_catch_up(last_ok_at, now or datetime.now(timezone.utc)):
-        log.info("Last successful ingestion: %s; no catch-up needed", last_ok_at)
+        log.debug("Last successful ingestion: %s; no catch-up needed", last_ok_at)
         return False
     log.info("Last successful ingestion: %s; starting a catch-up run now", last_ok_at)
-    # A job with no trigger runs once, as soon as the scheduler starts, in its thread pool:
-    # the worker does not wait for it. The advisory lock keeps it apart from the nightly job.
-    scheduler.add_job(scheduled_job, id="catch-up", max_instances=1, misfire_grace_time=None)
     return True
+
+
+def catch_up_job() -> None:
+    """Every 15 minutes (and at start-up): run now if the data is more than 24 h old."""
+    try:
+        with psycopg.connect(os.environ["GRANTS_DB_URL"], autocommit=True) as conn:
+            due = catch_up_due(conn)
+        if due:
+            ingest_once()  # skips itself if the nightly run holds the lock
+    except Exception:
+        log.exception("Catch-up check failed")  # the next check, 15 minutes later, tries again
 
 
 def main() -> None:
@@ -168,12 +192,12 @@ def main() -> None:
     cron = os.environ.get("INGEST_CRON", "0 3 * * *")
     scheduler = build_scheduler(cron)
 
-    with psycopg.connect(os.environ["GRANTS_DB_URL"], autocommit=True) as conn:
-        add_catch_up_job(scheduler, conn)
-
     now = datetime.now(ZoneInfo(TIMEZONE))
     next_run = scheduler.get_job("ingestion").trigger.get_next_fire_time(None, now)
-    log.info("Scheduler started (cron '%s', %s). Next run: %s", cron, TIMEZONE, next_run)
+    log.info(
+        "Scheduler started (cron '%s', %s). Next nightly run: %s. Catch-up check every %s",
+        cron, TIMEZONE, next_run, runs.CATCH_UP_CHECK_EVERY,
+    )  # fmt: skip
     scheduler.start()
 
 

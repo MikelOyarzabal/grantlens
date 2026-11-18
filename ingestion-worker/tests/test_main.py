@@ -49,6 +49,12 @@ class FakeDB:
             self.row(run_id).update(status="failed", error=error)
         return type("Cursor", (), {"fetchone": lambda _self: value, "rowcount": rowcount})()
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
     def row(self, run_id):
         return next(r for r in self.ingest_runs if r["id"] == run_id)
 
@@ -84,42 +90,70 @@ def test_invalid_cron_is_rejected(cron):
         main.build_scheduler(cron)
 
 
-# ---------- catch-up at start-up ----------
+# ---------- catch-up check (at start-up and every 15 minutes) ----------
 
 
-def test_catch_up_runs_when_the_last_ok_run_is_older_than_24_hours():
-    scheduler = main.build_scheduler("0 3 * * *")
+def test_catch_up_check_runs_every_15_minutes_starting_at_start_up():
+    start = datetime(2026, 11, 18, 8, 0, tzinfo=MADRID)
+    job = main.build_scheduler("0 3 * * *", now=start).get_job("catch-up")
 
-    assert main.add_catch_up_job(scheduler, FakeDB(ingest_runs=[ok_run(hours_ago=30)]), now=NOW) is True
-    job = scheduler.get_job("catch-up")
-    assert job is not None and job.max_instances == 1
+    assert job.next_run_time == start  # first check right away
+    assert job.trigger.interval == timedelta(minutes=15)
+    assert job.max_instances == 1 and job.coalesce is True and job.misfire_grace_time is None
+
+
+def test_catch_up_is_due_when_the_last_ok_run_is_older_than_24_hours():
+    assert main.catch_up_due(FakeDB(ingest_runs=[ok_run(hours_ago=30)]), now=NOW) is True
 
 
 def test_no_catch_up_when_the_last_ok_run_is_recent():
-    scheduler = main.build_scheduler("0 3 * * *")
-
-    assert main.add_catch_up_job(scheduler, FakeDB(ingest_runs=[ok_run(hours_ago=12)]), now=NOW) is False
-    assert scheduler.get_job("catch-up") is None
+    assert main.catch_up_due(FakeDB(ingest_runs=[ok_run(hours_ago=12)]), now=NOW) is False
 
 
 def test_failed_runs_do_not_count_as_recent():
     failed = {**ok_run(hours_ago=2), "id": 2, "status": "failed"}
-    db = FakeDB(ingest_runs=[ok_run(hours_ago=30), failed])
-
-    assert main.add_catch_up_job(main.build_scheduler("0 3 * * *"), db, now=NOW) is True
+    assert main.catch_up_due(FakeDB(ingest_runs=[ok_run(hours_ago=30), failed]), now=NOW) is True
 
 
 def test_catch_up_when_there_has_never_been_a_successful_run():
-    assert main.add_catch_up_job(main.build_scheduler("0 3 * * *"), FakeDB(grants_empty=True), now=NOW) is True
+    assert main.catch_up_due(FakeDB(grants_empty=True), now=NOW) is True
 
 
-def test_old_running_row_is_marked_failed_at_start_up():
+def test_old_running_row_is_marked_failed_by_the_check():
     db = FakeDB(ingest_runs=[ok_run(hours_ago=5), {"id": 2, "status": "running"}])
 
-    main.add_catch_up_job(main.build_scheduler("0 3 * * *"), db, now=NOW)
+    main.catch_up_due(db, now=NOW)
 
     assert db.row(2)["status"] == "failed" and db.row(2)["error"] == "interrupted"
     assert any("pg_advisory_unlock" in q for q in db.queries)  # the check releases the lock
+
+
+@pytest.mark.parametrize("hours_ago, runs_ingestion", [(30, True), (12, False)])
+def test_catch_up_job_runs_an_ingestion_only_when_due(monkeypatch, hours_ago, runs_ingestion):
+    """E.g. the laptop slept through 03:00: within 15 minutes of waking up the check finds
+    data older than 24 h and starts a run, without waiting for the delayed nightly job."""
+    db = FakeDB(ingest_runs=[ok_run(hours_ago=hours_ago)])
+    started = []
+    monkeypatch.setenv("GRANTS_DB_URL", "postgresql://test")
+    monkeypatch.setattr(main.psycopg, "connect", lambda url, autocommit: db)
+    monkeypatch.setattr(main, "ingest_once", lambda days=None: started.append(True))
+    monkeypatch.setattr(main, "datetime", type("FrozenDatetime", (datetime,), {"now": staticmethod(lambda tz=None: NOW)}))
+
+    main.catch_up_job()
+
+    assert started == ([True] if runs_ingestion else [])
+
+
+def test_failed_catch_up_check_does_not_stop_the_scheduler(monkeypatch, caplog):
+    def broken(url, autocommit):
+        raise ConnectionError("grants-db unreachable")
+
+    monkeypatch.setenv("GRANTS_DB_URL", "postgresql://test")
+    monkeypatch.setattr(main.psycopg, "connect", broken)
+
+    main.catch_up_job()  # must not raise
+
+    assert "Catch-up check failed" in caplog.text
 
 
 def test_running_row_is_left_alone_while_another_run_holds_the_lock():

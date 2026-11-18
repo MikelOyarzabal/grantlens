@@ -4,9 +4,10 @@ Every run is recorded: 'running' when it starts, then 'ok' or 'failed'. A row le
 'running' means the worker stopped halfway (e.g. the laptop was shut down); it is marked
 'failed' the next time nobody holds the ingestion lock.
 
-The last 'ok' run decides two things when the worker starts:
-- whether a catch-up run is needed (none in the last 24 h), and
-- how many days back that run must look, so a long gap loses no grants.
+The last 'ok' run decides two things:
+- whether a catch-up run is needed (none in the last 24 h). The worker checks this at
+  start-up and then every 15 minutes (worker/main.py), and
+- how many days back a run must look, so a long gap loses no grants.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import psycopg
 
 INGEST_LOCK_ID = 727003  # PostgreSQL advisory lock: only one ingestion run at a time
 CATCH_UP_AFTER = timedelta(hours=24)
+CATCH_UP_CHECK_EVERY = timedelta(minutes=15)
 
 MARK_INTERRUPTED_SQL = """
 UPDATE ingest_runs SET status = 'failed', finished_at = now(), error = 'interrupted'

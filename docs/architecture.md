@@ -25,6 +25,7 @@ Verified on **2026-11-09** (task 1.1) with real calls.
 | Grant detail | `GET /convocatorias?vpd=GE&numConv={bdns_code}` | Full record. **HTTP 204 with an empty body** if the code does not exist |
 | Beneficiary types (catalog) | `GET /beneficiarios?vpd=GE` | 5 fixed values, see below |
 | Regions (catalog) | `GET /regiones?vpd=GE` | NUTS tree for all of the EU; slow (~7 s), call once |
+| Local bodies (catalog) | `GET /organos/agrupacion?vpd=GE&idAdmon=L` | Tree province → local bodies. Saved as `worker/data/local_bodies.json` (see "Region mapping" below) |
 
 Endpoints we do **not** need: `/convocatorias/ultimas` (same as search without filters),
 `/convocatorias/documentos` and `/convocatorias/pdf` (binary PDFs), `/concesiones/*`
@@ -53,7 +54,7 @@ List response (Spring `Page`): `content[]`, `totalElements`, `totalPages`, `firs
 | `bdns_code` | `codigoBDNS` | |
 | `title` | `descripcion` | |
 | `issuing_body` | `organo.nivel3` (fallback `nivel2`) | `nivel1` is `ESTADO`, `AUTONOMICA`, `LOCAL` or `OTROS` |
-| `region` | `regiones[].descripcion` | Strings like `ES21 - PAÍS VASCO` or `ES243 - Zaragoza` (NUTS code + name, any level), possibly several. See open decision D |
+| `region` | `regiones[].descripcion` | Strings like `ES21 - PAÍS VASCO` or `ES243 - Zaragoza` (NUTS code + name, any level), possibly several. See "Region mapping" below |
 | `beneficiary_types` | `tiposBeneficiarios[].descripcion` | One of the 5 catalog values below |
 | `budget_eur` | `presupuestoTotal` | |
 | `max_amount_eur` | — | **Not in the API.** Only in the PDF or the extract text |
@@ -81,10 +82,57 @@ Beneficiary type catalog (`/beneficiarios`):
 The BDNS puts SMEs and the self-employed in one category, so `profiles.beneficiary_type`
 should use these same five values (the plan's examples listed `pyme` and `autonomo` separately).
 
-Region mapping (task 1.3, `worker/normalize.py`): the first four characters of the NUTS code
-give the community (`ES212 - Gipuzkoa` → `ES21` → País Vasco). `ES3` and `ES7` are NUTS 1
-codes with a single community (Madrid, Canarias). Everything else (`ES - ESPAÑA`, `ES2 - NORESTE`,
-`XXXX - TODO EL MUNDO`, several communities, no region) becomes `España`.
+Region mapping (task 1.3, changed on 2026-11-18; now in `worker/regions.py`):
+
+1. **From the NUTS codes.** The first four characters of the NUTS code give the community
+   (`ES212 - Gipuzkoa` → `ES21` → País Vasco). `ES3` and `ES7` are NUTS 1 codes with a single
+   community (Madrid, Canarias). If all the codes point to one community, that is the region.
+2. **`España` only for the State.** If the codes don't give one community (`ES - ESPAÑA`,
+   `ES2 - NORESTE`, `XXXX - TODO EL MUNDO`, several communities, no region), the region is
+   `España` only when `organo.nivel1` is `ESTADO`.
+3. **Otherwise, from the issuing body:**
+   - `AUTONOMICA`: `nivel2` is the community's name (`REGIÓN DE MURCIA`).
+   - `LOCAL`: `nivel2` is the town or provincial council (`CABRA`, `DIPUTACIÓN PROV. DE TOLEDO`),
+     looked up in the catalog of local bodies below.
+   - `OTROS` (universities and others), and `LOCAL` names not in the catalog: the place at the end
+     of the name, after the last `DE`/`DEL`/`D'` (`UNIVERSIDAD DE ALICANTE` → Alicante → Comunidad
+     Valenciana).
+4. **If none of this works, `NULL`.** The grant then only shows up in searches without a region filter.
+
+Why: in the 1.8 evaluation, about 80 of the 108 `España` grants were local calls of town councils
+and universities that give `ES - ESPAÑA` or `TODO EL MUNDO` in the BDNS, so they passed every
+region filter. See `docs/search-eval.md`, finding 1.
+
+**Catalog of local bodies: `ingestion-worker/worker/data/local_bodies.json`**
+
+- **Source:** `GET https://www.infosubvenciones.es/bdnstrans/api/organos/agrupacion?vpd=GE&idAdmon=L`
+  (in the BDNS spec, "agrupación de los órganos ... en forma de árbol").
+  - It returns a list of the 50 provinces. Each has `id` = INE province code (`"14"` = Córdoba)
+    and `descripcion` (`"ALACANT / ALICANTE"`), and its `children` are the local bodies that
+    publish grants. Each body has `id` = INE municipality code (`"140139"`) and `descripcion`
+    (`"CABRA"`).
+  - About 3,000 bodies; one call, < 1 s, 140 KB.
+- **What is saved:**
+  - `provinces`: each province name and alias, in upper case without accents, with its code.
+  - `bodies`: each body name with the first two digits of its id (the province code).
+  - A name that appears in two provinces (`MIERES`, `CIEZA`, `MOLAR, EL`) is left out, because
+    it cannot be placed. The code maps the province code to its community (`PROVINCE_COMMUNITY`).
+- **Why a file in the repository:** the region of each grant is decided while normalizing, without
+  calling the BDNS, and `--from-db` can re-map everything offline. The catalog almost never changes.
+- **How to regenerate it:** one request, through the same client as the ingestion (1 request per
+  second, on-disk cache of 30 days in `.cache/bdns/organos-local.json`). Then re-map what is
+  already loaded:
+
+  ```powershell
+  docker compose exec ingestion-worker python -m worker.regions --update-catalog
+  docker compose exec ingestion-worker python -m worker.normalize --from-db
+  docker compose exec ingestion-worker python -m worker.chunk_embed
+  ```
+
+  Inside the container, the file is written to the image, not to the repository. To update the
+  repository's copy, run the first command from `ingestion-worker/` with the local virtual
+  environment (`$env:PYTHONPATH = ".;.."; .\.venv\Scripts\python -m worker.regions --update-catalog`)
+  and rebuild the image.
 
 ### Findings that affect the plan
 
@@ -139,6 +187,8 @@ codes with a single community (Madrid, Canarias). Everything else (`ES - ESPAÑA
 - **D. Region:** one autonomous community or `España` (national, several communities, or none),
   derived from the NUTS code. Filtering by a region must also return the `España` grants.
   The original NUTS strings stay in `raw`.
+  *Changed on 2026-11-18:* `España` only for grants of the State; local ones get the community
+  of their issuing body, or `NULL` (see "Region mapping" above).
 - `max_amount_eur` stays NULL; the UI shows `budget_eur`.
 
 ### Test fixtures
