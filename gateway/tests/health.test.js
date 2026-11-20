@@ -27,7 +27,7 @@ describe('GET /api/health', () => {
         last_ingest_ok_at: '2026-11-17T03:58:00Z',
       },
     });
-    const app = await buildApp({ services });
+    const app = await buildApp({ services, jwtSecret: 'test-secret' });
     const res = await app.inject({ method: 'GET', url: '/api/health' });
 
     expect(res.statusCode).toBe(200);
@@ -47,7 +47,7 @@ describe('GET /api/health', () => {
       'http://users-service:3001/health': { status: 'ok', checks: {} },
       'http://search-service:8000/health': new TypeError('fetch failed'),
     });
-    const app = await buildApp({ services });
+    const app = await buildApp({ services, jwtSecret: 'test-secret' });
     const res = await app.inject({ method: 'GET', url: '/api/health' });
 
     expect(res.statusCode).toBe(503);
@@ -60,7 +60,7 @@ describe('GET /api/health', () => {
       'http://users-service:3001/health': { status: 'error', checks: { 'users-db': 'error' } },
       'http://search-service:8000/health': { status: 'ok', checks: {} },
     });
-    const app = await buildApp({ services });
+    const app = await buildApp({ services, jwtSecret: 'test-secret' });
     const res = await app.inject({ method: 'GET', url: '/api/health' });
 
     expect(res.statusCode).toBe(503);
