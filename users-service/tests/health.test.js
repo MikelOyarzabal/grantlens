@@ -3,7 +3,7 @@ import { buildApp } from '../src/app.js';
 
 describe('GET /health', () => {
   it('returns 200 when the database answers', async () => {
-    const app = await buildApp({ db: { query: async () => ({ rows: [] }) } });
+    const app = await buildApp({ jwtSecret: 'test-secret', db: { query: async () => ({ rows: [] }) } });
     const res = await app.inject({ method: 'GET', url: '/health' });
 
     expect(res.statusCode).toBe(200);
@@ -16,7 +16,7 @@ describe('GET /health', () => {
 
   it('returns 503 when the database is down', async () => {
     const db = { query: async () => { throw new Error('connection refused'); } };
-    const app = await buildApp({ db });
+    const app = await buildApp({ jwtSecret: 'test-secret', db });
     const res = await app.inject({ method: 'GET', url: '/health' });
 
     expect(res.statusCode).toBe(503);
@@ -24,7 +24,7 @@ describe('GET /health', () => {
   });
 
   it('documents /health in the OpenAPI spec', async () => {
-    const app = await buildApp({ db: { query: async () => ({}) } });
+    const app = await buildApp({ jwtSecret: 'test-secret', db: { query: async () => ({}) } });
     const res = await app.inject({ method: 'GET', url: '/openapi.json' });
 
     expect(res.json().paths).toHaveProperty('/health');
