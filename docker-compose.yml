@@ -14,7 +14,9 @@ services:
   # ---------- Public entry point ----------
   gateway:
     <<: *app
-    build: ./gateway
+    build:
+      context: .                    # repo root: the image also builds and serves client/
+      dockerfile: gateway/Dockerfile
     ports:
       - "${GATEWAY_PORT:-8080}:${GATEWAY_PORT:-8080}"
     depends_on:

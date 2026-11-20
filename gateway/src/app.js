@@ -7,6 +7,7 @@ import { httpError, registerErrorHandlers } from './errors.js';
 import healthRoutes from './health.js';
 import { buildPublicSpec } from './openapi.js';
 import proxyRoutes from './routes.js';
+import { registerSpa } from './spa.js';
 
 // Backend services the gateway talks to (URLs come from .env).
 export function servicesFromEnv(env = process.env) {
@@ -26,11 +27,12 @@ export async function buildApp({
   jwtSecret,
   rateLimit: limit = RATE_LIMIT,
   authRateLimit = AUTH_RATE_LIMIT,
+  clientDir = process.env.CLIENT_DIR, // folder of the built SPA; without it, only the API
   logger = false,
 } = {}) {
   const app = Fastify({ logger });
   app.decorateRequest('userId', null);
-  registerErrorHandlers(app);
+  registerErrorHandlers(app, { spa: Boolean(clientDir) });
 
   await app.register(rateLimit, {
     ...limit,
@@ -78,6 +80,8 @@ export async function buildApp({
   app.get('/api/openapi.json', { schema: { hide: true } }, async () =>
     buildPublicSpec(app.swagger(), services),
   );
+
+  if (clientDir) await registerSpa(app, { clientDir });
 
   return app;
 }
