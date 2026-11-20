@@ -23,6 +23,14 @@ export function httpError(statusCode, code, message) {
   return Object.assign(new Error(message), { statusCode, code });
 }
 
+// For PATCH: Fastify drops unknown fields after checking minProperties, so { "email": "x" }
+// reaches the route as {}. Called in the route to answer it like any other invalid body.
+export function requireSomeField(body) {
+  if (Object.keys(body).length === 0) {
+    throw httpError(422, 'VALIDATION_ERROR', 'body must have at least one field that can be changed');
+  }
+}
+
 function body(code, message) {
   return { error: { code, message } };
 }
