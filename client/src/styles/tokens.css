@@ -1,0 +1,100 @@
+/* Design tokens: every color, size and space of the app comes from here.
+   Contrast (WCAG AA) is noted next to each text color, measured on its usual background. */
+@layer tokens {
+  :root {
+    color-scheme: light;
+
+    /* Brand */
+    --color-navy: #14284b; /* main: header, primary buttons, headings */
+    --color-navy-hover: #0d1c36;
+    --color-steel: #2c5c8f; /* accents and links: 6.9:1 on white */
+    --color-steel-hover: #1f4670;
+    --color-steel-soft: #e8eef6; /* light backgrounds of steel elements */
+
+    /* Surfaces and lines */
+    --color-surface: #ffffff;
+    --color-bg: #f3f5f8;
+    --color-border: #d5dbe3; /* separators and card outlines (decorative) */
+    --color-border-strong: #7d8899; /* form fields: 3.6:1 on white (WCAG 1.4.11, non-text) */
+
+    /* Text */
+    --color-text: #1a1f2b; /* 16.5:1 on white */
+    --color-text-muted: #5b6575; /* 5.9:1 on white, 5.4:1 on --color-bg */
+    --color-text-on-dark: #ffffff; /* 14.6:1 on navy */
+    --color-text-on-dark-muted: #c3cddc; /* 9:1 on navy */
+
+    /* Feedback */
+    --color-error: #b42318; /* 6.0:1 on --color-error-soft */
+    --color-error-soft: #fef3f2;
+    --color-success: #1d6b3a;
+
+    /* Grant status (status chips): text 4.5:1 or more on its background */
+    --status-open-text: #1d6b3a; /* 5.7:1 */
+    --status-open-bg: #e3f4e9;
+    --status-open-dot: #2e9a57;
+    --status-closed-text: #4b5565; /* 6.5:1 */
+    --status-closed-bg: #eceff3;
+    --status-closed-dot: #7d8899;
+    --status-unknown-text: #7a4a00; /* 6.8:1 */
+    --status-unknown-bg: #fff3d6;
+    --status-unknown-dot: #c98a00;
+    --status-cancelled-text: #9b1c1c; /* 7.1:1 */
+    --status-cancelled-bg: #fdecec;
+    --status-cancelled-dot: #d64545;
+
+    /* Typography: system fonts, a modular scale (about 1.2) */
+    --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --text-xs: 0.75rem;
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.375rem;
+    --text-2xl: clamp(1.5rem, 1.3rem + 0.8vw, 1.75rem);
+    --text-3xl: clamp(1.75rem, 1.4rem + 1.6vw, 2.5rem);
+    --leading-tight: 1.2;
+    --leading-normal: 1.55;
+    --weight-medium: 500;
+    --weight-semibold: 600;
+    --weight-bold: 700;
+
+    /* Spacing: 4 px steps */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.5rem;
+    --space-6: 2rem;
+    --space-7: 3rem;
+    --space-8: 4rem;
+
+    /* Shapes and depth */
+    --radius-sm: 4px;
+    --radius: 8px;
+    --radius-lg: 12px;
+    --radius-full: 999px;
+    --shadow-sm: 0 1px 2px rgb(20 40 75 / 0.06);
+    --shadow: 0 1px 3px rgb(20 40 75 / 0.08), 0 4px 12px rgb(20 40 75 / 0.06);
+
+    /* Translucent white on the navy header (hover, current page, outlines) */
+    --color-on-dark-hover: rgb(255 255 255 / 0.1);
+    --color-on-dark-active: rgb(255 255 255 / 0.14);
+    --color-on-dark-border: rgb(255 255 255 / 0.6);
+
+    /* Loading placeholders */
+    --color-skeleton-shine: #e7ebf0;
+
+    /* Focus: an outline (not a box-shadow), so it survives forced-colors mode */
+    --focus-width: 2px;
+    --focus-offset: 2px;
+
+    /* Layout */
+    --content-width: 72rem;
+    --gutter: clamp(1rem, 0.5rem + 2.5vw, 2rem);
+    --header-height: 4rem;
+
+    /* Motion */
+    --duration-fast: 120ms;
+    --duration: 200ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+}

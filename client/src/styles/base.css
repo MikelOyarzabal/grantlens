@@ -1,0 +1,210 @@
+/* Reset, typography and page layout. */
+@layer reset {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  body,
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  ul,
+  ol,
+  figure,
+  dl,
+  dd {
+    margin: 0;
+  }
+
+  img,
+  svg {
+    display: block;
+    max-width: 100%;
+  }
+
+  input,
+  button,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--leading-normal);
+    color: var(--color-text);
+    background: var(--color-bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    line-height: var(--leading-tight);
+    color: var(--color-navy);
+    text-wrap: balance;
+  }
+
+  h1 {
+    font-size: var(--text-3xl);
+    font-weight: var(--weight-bold);
+    letter-spacing: -0.01em;
+  }
+
+  h2 {
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-semibold);
+  }
+
+  h3 {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a {
+    color: var(--color-steel);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+
+  a:hover {
+    color: var(--color-steel-hover);
+    text-decoration-thickness: 2px;
+  }
+
+  /* One visible focus style for everything that can get the keyboard focus. An outline
+     follows the element's border-radius and, unlike box-shadow, is kept in forced-colors
+     (Windows high contrast) mode. */
+  :focus-visible {
+    outline: var(--focus-width) solid var(--color-steel);
+    outline-offset: var(--focus-offset);
+  }
+
+  /* On the navy header the steel outline would be too faint: white (14.6:1). */
+  .site-header :focus-visible {
+    outline-color: var(--color-text-on-dark);
+  }
+
+  ::selection {
+    background: var(--color-steel-soft);
+    color: var(--color-navy);
+  }
+
+  /* Page layout: header, main and footer; the main column is centred. */
+  main {
+    flex: 1;
+    width: 100%;
+    max-width: var(--content-width);
+    margin-inline: auto;
+    padding: var(--space-6) var(--gutter) var(--space-8);
+    /* The router swaps the page inside <main> with a View Transition. */
+    view-transition-name: page;
+  }
+
+  main:focus {
+    outline: none;
+  }
+
+  .visually-hidden {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Keyboard users can jump straight to the content. */
+  .skip-link {
+    position: absolute;
+    inset-inline-start: var(--space-4);
+    inset-block-start: var(--space-2);
+    z-index: 100;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-navy);
+    font-weight: var(--weight-semibold);
+    translate: 0 -200%;
+  }
+
+  .skip-link:focus-visible {
+    translate: 0 0;
+  }
+
+  /* Vertical rhythm between children. --stack-space is inherited, so a nested .stack
+     that wants another gap sets its own. */
+  .stack > * + * {
+    margin-block-start: var(--stack-space, var(--space-4));
+  }
+
+  .page-header {
+    margin-block-end: var(--space-6);
+  }
+
+  .page-header p {
+    margin-block-start: var(--space-2);
+    max-width: 42rem;
+    color: var(--color-text-muted);
+    font-size: var(--text-lg);
+  }
+}
+
+/* View Transitions between pages: a short cross-fade with a small rise. */
+@layer base {
+  ::view-transition-old(page) {
+    animation: page-out var(--duration-fast) var(--ease) both;
+  }
+
+  ::view-transition-new(page) {
+    animation: page-in var(--duration) var(--ease) both;
+  }
+
+  @keyframes page-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      translate: 0 6px;
+    }
+  }
+
+  /* Reduced motion is handled component by component (spinners slow down, the skeleton
+     stops shimmering; colour transitions stay because they are not movement). Here only
+     the page transition is turned off. */
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation: none !important;
+    }
+  }
+}

@@ -6,6 +6,7 @@ import { dashboardView } from './views/dashboard.ts';
 import { detailView } from './views/detail.ts';
 import { loginView } from './views/login.ts';
 import { searchView } from './views/search.ts';
+import { emptyState } from './ui.ts';
 
 const routes: Route[] = [
   { path: '/', title: 'Buscar', view: searchView },
@@ -15,11 +16,25 @@ const routes: Route[] = [
   { path: '/registro', title: 'Crear cuenta', view: loginView('register') },
 ];
 
+// Showcase of the base components, only in development (`npm run dev`): Vite removes this
+// branch, and the file it loads, from the production build.
+if (import.meta.env.DEV) {
+  routes.push({
+    path: '/componentes',
+    title: 'Componentes',
+    view: async (root) => (await import('./views/components.ts')).componentsView(root),
+  });
+}
+
 const notFound: Route = {
   path: '*',
   title: 'Página no encontrada',
   view: (root) => {
-    root.innerHTML = '<h1>Página no encontrada</h1><p><a href="/">Volver a la búsqueda</a></p>';
+    root.innerHTML = emptyState({
+      title: 'Página no encontrada',
+      text: 'La dirección no existe o ha cambiado.',
+      actionsHtml: '<a class="button" href="/">Ir a la búsqueda</a>',
+    });
   },
 };
 
@@ -28,7 +43,9 @@ function renderSessionNav(container: HTMLElement): void {
   const session = getSession();
   container.replaceChildren();
   if (!session) {
-    container.innerHTML = '<a href="/login">Entrar</a> <a class="button button-small" href="/registro">Crear cuenta</a>';
+    container.innerHTML =
+      '<a class="button button--on-dark button--small" href="/login">Entrar</a>' +
+      '<a class="button button--light button--small" href="/registro">Crear cuenta</a>';
     return;
   }
   const name = document.createElement('span');
@@ -36,7 +53,7 @@ function renderSessionNav(container: HTMLElement): void {
   name.textContent = session.user.name;
   const logout = document.createElement('button');
   logout.type = 'button';
-  logout.className = 'link-button';
+  logout.className = 'button button--on-dark button--small';
   logout.textContent = 'Salir';
   logout.addEventListener('click', () => {
     clearSession();

@@ -2,15 +2,28 @@
 // For now it loads the user through the gateway (GET /api/me), which checks the JWT.
 import { errorMessage, getMe } from '../api.ts';
 import { escapeHtml } from '../dom.ts';
+import { emptyState, errorState, loadingState } from '../ui.ts';
 
 export async function dashboardView(root: HTMLElement): Promise<void> {
-  root.innerHTML = '<h1>Mis ayudas</h1><p aria-live="polite">Cargando…</p>';
-  const status = root.querySelector('p')!;
+  root.innerHTML = `
+    <header class="page-header"><h1>Mis ayudas</h1></header>
+    <div class="dashboard-body">${loadingState('Cargando tus datos…')}</div>`;
+  const body = root.querySelector<HTMLElement>('.dashboard-body')!;
   try {
     const me = await getMe();
-    status.innerHTML = `Hola, <strong>${escapeHtml(me.name)}</strong>. Aquí verás las convocatorias que guardes y sus plazos.`;
+    root.querySelector('.page-header')!.insertAdjacentHTML(
+      'beforeend',
+      `<p>Hola, ${escapeHtml(me.name)}. Aquí verás las convocatorias que guardes y sus plazos.</p>`,
+    );
+    body.innerHTML = emptyState(
+      {
+        title: 'Todavía no has guardado ninguna convocatoria',
+        text: 'Cuando encuentres una que te interese, pulsa «Guardar» y aparecerá aquí.',
+        actionsHtml: '<a class="button" href="/">Buscar ayudas</a>',
+      },
+      'inbox',
+    );
   } catch (err) {
-    status.textContent = errorMessage(err);
-    status.classList.add('form-error');
+    body.innerHTML = errorState({ title: 'No se han podido cargar tus datos', text: errorMessage(err) });
   }
 }

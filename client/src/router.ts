@@ -74,11 +74,32 @@ async function render(): Promise<void> {
   // the old view keeps writing into an element that is no longer on the page.
   const page = document.createElement('div');
   page.className = 'page';
-  root.replaceChildren(page);
+  let drawn: void | Promise<void> = undefined;
+  // Runs the view only until its first `await` (e.g. while it shows "Cargando…").
+  const swap = () => {
+    root.replaceChildren(page);
+    drawn = match.route.view(page, { params: match.params, query: new URLSearchParams(search) });
+  };
+
+  if (firstRender || !canAnimate()) {
+    swap();
+  } else {
+    // View Transition: the browser cross-fades from the old page to the new one
+    // (::view-transition-*(page) in styles/base.css). Only <main> changes, not the header.
+    await document.startViewTransition(swap).updateCallbackDone.catch(() => undefined);
+  }
   if (!firstRender) root.focus(); // screen readers: announce the new page, like a page load
   firstRender = false;
 
-  await match.route.view(page, { params: match.params, query: new URLSearchParams(search) });
+  await drawn;
+}
+
+// Browsers without View Transitions (and tests, in jsdom) just swap the page.
+function canAnimate(): boolean {
+  return (
+    typeof document.startViewTransition === 'function' &&
+    !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  );
 }
 
 function markCurrentLinks(pathname: string): void {

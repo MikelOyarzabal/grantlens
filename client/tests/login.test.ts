@@ -87,7 +87,13 @@ describe('login view', () => {
     await settle();
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(root.querySelector('[role=alert]')!.textContent).toBe('El email no parece válido.');
+    const email = root.querySelector<HTMLInputElement>('#email')!;
+    expect(email.getAttribute('aria-invalid')).toBe('true');
+    expect(email.getAttribute('aria-describedby')).toBe('email-error');
+    // "Error: " is visually hidden: the message says it is an error without relying on colour.
+    expect(root.querySelector('#email-error')!.textContent).toBe('Error: Escribe un email válido, como nombre@ejemplo.com.');
+    expect(document.activeElement).toBe(email); // the first wrong field gets the focus
+    expect(root.querySelector<HTMLElement>('[role=alert]')!.hidden).toBe(true); // that one is for API errors
   });
 
   it('asks for a password of at least 8 characters when creating an account', async () => {
@@ -99,7 +105,8 @@ describe('login view', () => {
     await settle();
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(root.querySelector('[role=alert]')!.textContent).toBe('La contraseña tiene que tener al menos 8 caracteres.');
+    expect(root.querySelector('#password-error .field-error-text')!.textContent).toBe('La contraseña tiene que tener al menos 8 caracteres.');
+    expect(root.querySelector('#name')!.getAttribute('aria-invalid')).toBe('false');
   });
 
   it('creates an account with the name and logs in', async () => {
@@ -119,6 +126,73 @@ describe('login view', () => {
     await open('/login?next=%2Fmis-ayudas');
     const link = root.querySelector<HTMLAnchorElement>('.auth-switch a')!;
     expect(link.getAttribute('href')).toBe('/registro?next=%2Fmis-ayudas');
+  });
+
+  it('clears the error of a field as soon as it is fixed', async () => {
+    stubFetch(201, aneSession());
+    await open('/registro');
+    fill({ name: '', email: 'ane@example.com', password: 'secreto123' });
+    submit();
+    await settle();
+
+    const name = root.querySelector<HTMLInputElement>('#name')!;
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    name.value = 'Ane';
+    name.dispatchEvent(new Event('input'));
+    expect(name.getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('starts every field with aria-invalid="false" (Firefox and Safari would say "invalid")', async () => {
+    await open('/registro');
+    const states = [...root.querySelectorAll('input')].map((i) => i.getAttribute('aria-invalid'));
+    expect(states).toEqual(['false', 'false', 'false']);
+  });
+
+  it('marks and announces a wrong field when the user leaves it', async () => {
+    vi.useFakeTimers();
+    try {
+      await open('/registro');
+      const email = root.querySelector<HTMLInputElement>('#email')!;
+      email.value = 'ane@';
+      email.dispatchEvent(new Event('input'));
+      email.dispatchEvent(new Event('blur'));
+
+      expect(email.getAttribute('aria-invalid')).toBe('true');
+      vi.advanceTimersByTime(500); // a moment later, once the focus is on the next field
+      expect(document.querySelector('#announcer')!.textContent).toBe('Email: Escribe un email válido, como nombre@ejemplo.com.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('marks a required field the user emptied, as the browser shows it (:user-invalid)', async () => {
+    await open('/registro');
+    const name = root.querySelector<HTMLInputElement>('#name')!;
+    const matches = name.matches.bind(name);
+    vi.spyOn(name, 'matches').mockImplementation((s) => s === ':user-invalid' || matches(s));
+    name.dispatchEvent(new Event('blur')); // value is empty
+
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(name.getAttribute('aria-describedby')).toBe('name-error');
+  });
+
+  it('leaves an empty field alone if the user only went through it', async () => {
+    await open('/registro');
+    const name = root.querySelector<HTMLInputElement>('#name')!;
+    name.dispatchEvent(new Event('blur'));
+    expect(name.getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('puts the <h1> before the side panel in the HTML', async () => {
+    await open('/login');
+    const headings = [...root.querySelectorAll('h1, h2')].map((h) => h.tagName);
+    expect(headings).toEqual(['H1', 'H2']);
+    expect(root.querySelector<HTMLInputElement>('#email')!.autocomplete).toBe('username');
+  });
+
+  it('keeps the hint of the password linked while it is right', async () => {
+    await open('/registro');
+    expect(root.querySelector('#password')!.getAttribute('aria-describedby')).toBe('password-hint');
   });
 
   it('skips the form when the user is already logged in', async () => {
