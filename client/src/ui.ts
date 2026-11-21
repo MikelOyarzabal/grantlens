@@ -48,15 +48,19 @@ export function loadingState(message = 'Cargando…', cards = 0): string {
 
 export interface StateOptions {
   title: string;
+  headingLevel?: 1 | 2 | 3; // 1 when the state is the whole page (e.g. "not found")
   text?: string;
   actionsHtml?: string; // buttons or links, already built
 }
 
 // Nothing to show (no results, no saved grants yet...).
-export function emptyState({ title, text, actionsHtml }: StateOptions, icon: 'search' | 'inbox' = 'search'): string {
+export function emptyState(
+  { title, text, actionsHtml, headingLevel = 2 }: StateOptions,
+  icon: 'search' | 'inbox' = 'search',
+): string {
   return `<div class="state">
     <div class="state-icon">${ICONS[icon]}</div>
-    <h2 class="state-title">${escapeHtml(title)}</h2>
+    <h${headingLevel} class="state-title">${escapeHtml(title)}</h${headingLevel}>
     ${text ? `<p class="state-text">${escapeHtml(text)}</p>` : ''}
     ${actionsHtml ? `<div class="state-actions">${actionsHtml}</div>` : ''}
   </div>`;
@@ -64,10 +68,10 @@ export function emptyState({ title, text, actionsHtml }: StateOptions, icon: 'se
 
 // Something failed: role="alert" so screen readers announce it. Add a "Reintentar" button
 // with actionsHtml when the view can try again.
-export function errorState({ title, text, actionsHtml }: StateOptions): string {
+export function errorState({ title, text, actionsHtml, headingLevel = 2 }: StateOptions): string {
   return `<div class="state state--error" role="alert">
     <div class="state-icon">${ICONS.alert}</div>
-    <h2 class="state-title">${escapeHtml(title)}</h2>
+    <h${headingLevel} class="state-title">${escapeHtml(title)}</h${headingLevel}>
     ${text ? `<p class="state-text">${escapeHtml(text)}</p>` : ''}
     ${actionsHtml ? `<div class="state-actions">${actionsHtml}</div>` : ''}
   </div>`;

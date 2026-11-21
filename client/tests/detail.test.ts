@@ -1,0 +1,256 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Favorite, GrantDetail } from '../src/api.ts';
+import { startRouter, type Route } from '../src/router.ts';
+import { clearSession, saveSession } from '../src/session.ts';
+import { detailView, formatBudget, LONG_EXTRACT, rememberSearch } from '../src/views/detail.ts';
+import { aneSession, settle } from './helpers.ts';
+
+const routes: Route[] = [{ path: '/grants/:code', title: 'Convocatoria', view: detailView }];
+const notFound: Route = { path: '*', title: 'x', view: () => {} };
+
+function grant(extra: Partial<GrantDetail> = {}): GrantDetail {
+  return {
+    bdns_code: '942109',
+    title: 'Becas de movilidad Erasmus+ 2026-2027',
+    issuing_body: 'Universidad del País Vasco',
+    region: 'País Vasco',
+    beneficiary_types: ['persona_fisica', 'sin_especificar'],
+    budget_eur: 600000,
+    open_date: '2026-11-01',
+    deadline: '2026-12-31',
+    deadline_text: null,
+    status: 'open',
+    source_url: 'https://www.infosubvenciones.es/bdnstrans/GE/es/convocatoria/942109',
+    boe_id: null,
+    purpose: 'Educación',
+    regulatory_bases: 'Resolución de bases de movilidad',
+    regulatory_bases_url: 'https://example.org/bases',
+    application_url: 'https://sede.example.org/solicitud',
+    extract: 'Primer apartado.\nSegundo apartado.',
+    text_source: 'extract',
+    ai_summary: null,
+    ai_summary_model: null,
+    ai_summary_at: null,
+    updated_at: '2026-11-20T10:00:00Z',
+    ...extra,
+  };
+}
+
+const FAVORITE: Favorite = {
+  id: 'f1f1f1f1-1111-4111-8111-111111111111',
+  grant_id: '942109',
+  title_snapshot: 'x',
+  deadline_snapshot: null,
+  status: 'interested',
+  notes: null,
+  saved_at: '2026-11-21T10:00:00Z',
+};
+
+interface Api {
+  grant?: GrantDetail | 404;
+  favorites?: Favorite[];
+}
+
+// Fake API for the detail page; records every call as "METHOD path".
+function stubApi(api: Api) {
+  const calls: { method: string; path: string; body?: unknown }[] = [];
+  const json = (status: number, body?: unknown) =>
+    new Response(body === undefined ? null : JSON.stringify(body), { status });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      const path = url.replace(/^\/api/, '');
+      calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (path.startsWith('/grants/')) {
+        return api.grant === 404 || !api.grant
+          ? json(404, { error: { code: 'NOT_FOUND', message: 'No grant' } })
+          : json(200, api.grant);
+      }
+      if (path === '/favorites' && method === 'GET') return json(200, { favorites: api.favorites ?? [] });
+      if (path === '/favorites' && method === 'POST') {
+        const saved = { ...FAVORITE, id: 'new-id' };
+        api.favorites = [saved];
+        return json(201, saved);
+      }
+      if (path.startsWith('/favorites/') && method === 'DELETE') {
+        api.favorites = [];
+        return json(204);
+      }
+      return json(500, { error: { code: 'INTERNAL_ERROR', message: '?' } });
+    }),
+  );
+  return calls;
+}
+
+let root: HTMLElement;
+
+async function open(path: string): Promise<void> {
+  history.replaceState(null, '', path);
+  await startRouter({ routes, root, notFound });
+  await settle();
+  await settle();
+}
+
+beforeEach(() => {
+  clearSession();
+  localStorage.clear();
+  sessionStorage.clear();
+  document.body.innerHTML = '<main id="app" tabindex="-1"></main>';
+  root = document.querySelector('main')!;
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('grant detail', () => {
+  it('shows the title, status and key facts', async () => {
+    stubApi({ grant: grant() });
+    await open('/grants/942109');
+
+    expect(root.querySelector('h1')!.textContent).toBe('Becas de movilidad Erasmus+ 2026-2027');
+    expect(document.title).toBe('Becas de movilidad Erasmus+ 2026-2027 · GrantLens');
+    expect(root.querySelector('.chip')!.textContent).toBe('Abierta');
+    const facts = Object.fromEntries(
+      [...root.querySelectorAll('.fact')].map((f) => [f.querySelector('dt')!.textContent, f.querySelector('dd')!.textContent]),
+    );
+    expect(facts).toEqual({
+      'Plazo de solicitud': '31 dic 2026',
+      'Inicio del plazo': '1 nov 2026',
+      'Presupuesto total': formatBudget(600000),
+      Ámbito: 'País Vasco',
+      'Quién puede solicitarla': 'Personas (particulares, estudiantes…), Sin especificar',
+    });
+    expect(root.querySelector('time')!.getAttribute('datetime')).toBe('2026-12-31');
+    expect(formatBudget(600000)).toMatch(/^600\.000\s€$/);
+  });
+
+  it('shows the deadline as text when the BDNS gives no date', async () => {
+    stubApi({ grant: grant({ deadline: null, status: 'unknown', deadline_text: 'Quince días hábiles desde la publicación' }) });
+    await open('/grants/942109');
+
+    expect(root.querySelector('.fact dd')!.textContent).toBe('Quince días hábiles desde la publicación');
+    expect(root.querySelector('.chip')!.textContent).toBe('Plazo sin fecha');
+  });
+
+  it('links to the official page and to the electronic office, as external links', async () => {
+    stubApi({ grant: grant() });
+    await open('/grants/942109');
+
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('.detail-actions a')];
+    expect(links.map((a) => a.textContent)).toEqual([
+      'Guardar (tienes que entrar en tu cuenta)',
+      'Ver convocatoria oficial (sitio externo)',
+      'Solicitar en la sede electrónica (sitio externo)',
+    ]);
+    expect(links[1].href).toBe(grant().source_url);
+    expect(links[1].target).toBe(''); // same tab
+    expect(links[1].rel).toBe('noopener noreferrer');
+  });
+
+  it('warns that a cancelled grant is cancelled and hides the application link', async () => {
+    stubApi({ grant: grant({ status: 'cancelled' }) });
+    await open('/grants/942109');
+
+    const warning = root.querySelector('.alert--page')!;
+    expect(warning.textContent).toContain('Esta convocatoria ha sido anulada');
+    expect(warning.getAttribute('role')).toBeNull(); // on the page from the start, not an alert
+    expect(warning.previousElementSibling?.tagName === 'H1' || warning.parentElement!.querySelector('h1')).toBeTruthy();
+    expect(root.textContent).not.toContain('Solicitar en la sede electrónica');
+  });
+
+  it('hides the AI summary until there is one, and labels it when there is', async () => {
+    stubApi({ grant: grant() });
+    await open('/grants/942109');
+    expect(root.querySelector('.ai-summary')).toBeNull();
+
+    stubApi({ grant: grant({ ai_summary: '• Qué es: una beca.' }) });
+    await open('/grants/942109');
+    expect(root.querySelector('.ai-summary h2')!.textContent).toBe('Resumen');
+    expect(root.querySelector('.ai-label')!.textContent).toContain('Resumen generado por IA');
+  });
+
+  it('folds a long extract into <details>', async () => {
+    stubApi({ grant: grant({ extract: 'palabra '.repeat(LONG_EXTRACT / 4) }) });
+    await open('/grants/942109');
+
+    const details = root.querySelector('details.extract')!;
+    expect(details.hasAttribute('open')).toBe(false);
+    expect(details.querySelector('summary')!.textContent).toContain('Leer el extracto completo');
+
+    stubApi({ grant: grant() });
+    await open('/grants/942109');
+    expect(root.querySelector('details.extract')).toBeNull(); // a short one is shown as it is
+  });
+
+  it('shows "Convocatoria no encontrada" for an unknown code', async () => {
+    stubApi({ grant: 404 });
+    await open('/grants/1');
+
+    expect(root.querySelector('h1')!.textContent).toBe('Convocatoria no encontrada');
+    expect(root.querySelector<HTMLAnchorElement>('.state-actions a')!.getAttribute('href')).toBe('/');
+  });
+
+  it('goes back to the last search', async () => {
+    stubApi({ grant: grant() });
+    rememberSearch('/?q=becas&region=Pa%C3%ADs+Vasco');
+    await open('/grants/942109');
+
+    const back = root.querySelector<HTMLAnchorElement>('.back-link')!;
+    expect(back.textContent).toBe('Volver a los resultados');
+    expect(back.getAttribute('href')).toBe('/?q=becas&region=Pa%C3%ADs+Vasco');
+  });
+
+  it('moves the focus to the title once the grant is loaded', async () => {
+    stubApi({ grant: grant() });
+    root.focus();
+    await open('/grants/942109');
+    expect(document.activeElement).toBe(root.querySelector('h1'));
+  });
+});
+
+describe('save button', () => {
+  it('sends to the login page, and back, without a session', async () => {
+    stubApi({ grant: grant() });
+    await open('/grants/942109');
+
+    const link = root.querySelector<HTMLAnchorElement>('.save-slot a')!;
+    expect(link.getAttribute('href')).toBe('/login?next=%2Fgrants%2F942109');
+  });
+
+  it('saves the grant with its title and deadline, and then removes it', async () => {
+    saveSession(aneSession());
+    const calls = stubApi({ grant: grant(), favorites: [] });
+    await open('/grants/942109');
+
+    const button = root.querySelector<HTMLButtonElement>('.save-button')!;
+    expect(button.textContent).toBe('Guardar en Mis ayudas');
+    expect(button.hasAttribute('aria-pressed')).toBe(false); // the text says the state
+
+    button.click();
+    await settle();
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
+      grant_id: '942109',
+      title_snapshot: 'Becas de movilidad Erasmus+ 2026-2027',
+      deadline_snapshot: '2026-12-31',
+    });
+    expect(button.textContent).toBe('Guardada, pulsa para quitarla de Mis ayudas');
+    expect(root.querySelector('.save-status')!.textContent).toBe('Guardada en Mis ayudas.');
+    expect(document.activeElement === button || !button.hasAttribute('aria-disabled')).toBe(true);
+
+    button.click();
+    await settle();
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === '/favorites/new-id')).toBe(true);
+    expect(button.textContent).toBe('Guardar en Mis ayudas');
+    expect(root.querySelector('.save-status')!.textContent).toBe('Quitada de Mis ayudas.');
+  });
+
+  it('shows "Guardada" when the grant was already saved', async () => {
+    saveSession(aneSession());
+    stubApi({ grant: grant(), favorites: [FAVORITE] });
+    await open('/grants/942109');
+
+    const button = root.querySelector<HTMLButtonElement>('.save-button')!;
+    expect(button.classList.contains('save-button--saved')).toBe(true);
+    expect(button.textContent).toContain('Guardada');
+  });
+});

@@ -33,6 +33,7 @@ const notFound: Route = {
     root.innerHTML = emptyState({
       title: 'Página no encontrada',
       text: 'La dirección no existe o ha cambiado.',
+      headingLevel: 1,
       actionsHtml: '<a class="button" href="/">Ir a la búsqueda</a>',
     });
   },

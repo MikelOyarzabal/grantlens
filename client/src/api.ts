@@ -133,3 +133,65 @@ export function searchQueryString(params: SearchParams): string {
 export function searchGrants(params: SearchParams): Promise<SearchResponse> {
   return request<SearchResponse>('GET', `/grants/search?${searchQueryString(params)}`);
 }
+
+// --- Grant detail (search-service) ---
+
+export interface GrantDetail {
+  bdns_code: string;
+  title: string;
+  issuing_body: string | null;
+  region: string | null;
+  beneficiary_types: string[];
+  budget_eur: number | null;
+  open_date: string | null;
+  deadline: string | null;
+  deadline_text: string | null;
+  status: GrantStatus;
+  source_url: string;
+  boe_id: string | null;
+  purpose: string | null;
+  regulatory_bases: string | null;
+  regulatory_bases_url: string | null;
+  application_url: string | null;
+  extract: string | null;
+  text_source: 'extract' | 'fields' | 'pdf' | null;
+  ai_summary: string | null;
+  ai_summary_model: string | null;
+  ai_summary_at: string | null;
+  updated_at: string;
+}
+
+export function getGrant(code: string): Promise<GrantDetail> {
+  return request<GrantDetail>('GET', `/grants/${encodeURIComponent(code)}`);
+}
+
+// --- Saved grants ("Mis ayudas", users-service) ---
+
+export type FavoriteStatus = 'interested' | 'applying' | 'applied' | 'discarded';
+
+export interface Favorite {
+  id: string;
+  grant_id: string; // BDNS code
+  title_snapshot: string;
+  deadline_snapshot: string | null;
+  status: FavoriteStatus;
+  notes: string | null;
+  saved_at: string;
+}
+
+export async function listFavorites(): Promise<Favorite[]> {
+  return (await request<{ favorites: Favorite[] }>('GET', '/favorites')).favorites;
+}
+
+// The title and deadline are copied, so "Mis ayudas" works even if the grant disappears.
+export function saveFavorite(grant: { bdns_code: string; title: string; deadline: string | null }): Promise<Favorite> {
+  return request<Favorite>('POST', '/favorites', {
+    grant_id: grant.bdns_code,
+    title_snapshot: grant.title,
+    deadline_snapshot: grant.deadline,
+  });
+}
+
+export function deleteFavorite(id: string): Promise<void> {
+  return request<void>('DELETE', `/favorites/${encodeURIComponent(id)}`);
+}

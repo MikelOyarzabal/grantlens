@@ -972,3 +972,201 @@
     margin-block-start: var(--space-5);
   }
 }
+
+/* ---------- Grant detail (task 2.6) ---------- */
+@layer components {
+  .back-link-row {
+    margin-block-end: var(--space-4);
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 2.75rem;
+    font-weight: var(--weight-medium);
+  }
+
+  .back-link::before {
+    content: '←';
+    text-decoration: none;
+  }
+
+  .alert--page {
+    margin-block-end: var(--space-5);
+    font-size: var(--text-base);
+  }
+
+  .detail-header {
+    display: grid;
+    gap: var(--space-3);
+    margin-block-end: var(--space-6);
+  }
+
+  .detail-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .detail-title {
+    max-width: 52rem;
+    font-size: var(--text-2xl);
+  }
+
+  .detail-body {
+    color: var(--color-text-muted);
+    font-size: var(--text-lg);
+  }
+
+  .detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-block-start: var(--space-2);
+  }
+
+  .save-slot:empty {
+    display: none;
+  }
+
+  /* "Guardada": the state is shown by more than the text (a check and colours). */
+  .save-button--saved {
+    --button-bg: var(--status-open-bg);
+    --button-bg-hover: var(--color-steel-soft);
+    --button-text: var(--status-open-text);
+    --button-border: var(--status-open-text);
+  }
+
+  .save-button--saved:not([aria-busy='true'])::before {
+    content: '✓';
+  }
+
+  .icon-external {
+    width: 0.9em;
+    height: 0.9em;
+    flex: none;
+  }
+
+  .link-external {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  /* Facts beside the text on wide screens, above it on narrow ones. */
+  .detail-layout {
+    display: grid;
+    gap: var(--space-6);
+    align-items: start;
+  }
+
+  @media (width >= 64rem) {
+    .detail-layout {
+      grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+      grid-template-areas: 'main facts';
+    }
+
+    .detail-main {
+      grid-area: main;
+    }
+
+    .detail-facts {
+      grid-area: facts;
+      position: sticky;
+      top: var(--space-4);
+    }
+  }
+
+  .detail-facts h2,
+  .detail-main h2 {
+    margin-block-end: var(--space-3);
+    font-size: var(--text-xl);
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: var(--space-4);
+  }
+
+  .detail-title:focus {
+    outline: none; /* focused by script after loading, not by the user */
+  }
+
+  .fact dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  .fact dd {
+    margin: 0;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .ai-summary {
+    padding: var(--space-5);
+    border: 1px solid var(--color-steel);
+    border-inline-start-width: 4px;
+    border-radius: var(--radius-lg);
+    background: var(--color-steel-soft);
+  }
+
+  .ai-label {
+    margin-block-end: var(--space-3);
+    color: var(--color-navy);
+    font-size: var(--text-sm);
+  }
+
+  .ai-summary-text,
+  .extract-text {
+    white-space: pre-line; /* the official texts keep their line breaks */
+    overflow-wrap: anywhere;
+  }
+
+  .extract-text {
+    max-width: 72ch;
+  }
+
+  .extract summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2.75rem;
+    color: var(--color-steel);
+    font-weight: var(--weight-semibold);
+    cursor: pointer;
+  }
+
+  .extract summary::before {
+    content: '';
+    width: 0.75rem;
+    height: 0.75rem;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4 2l4 4-4 4' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transition: rotate var(--duration-fast) var(--ease);
+  }
+
+  .extract[open] summary::before {
+    rotate: 90deg;
+  }
+
+  .extract-size {
+    color: var(--color-text-muted);
+    font-weight: normal;
+  }
+
+  .extract[open] .extract-text {
+    margin-block-start: var(--space-3);
+  }
+
+  .muted {
+    color: var(--color-text-muted);
+  }
+}

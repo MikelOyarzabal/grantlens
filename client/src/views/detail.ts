@@ -1,10 +1,253 @@
-// View /grants/:code (one grant). Task 2.6 fills it with the grant's data.
+// View /grants/:code (task 2.6): everything about one grant, the official links and
+// the "Guardar" button. The AI summary block appears once task 3.1 fills ai_summary.
+import {
+  ApiError,
+  deleteFavorite,
+  errorMessage,
+  getGrant,
+  listFavorites,
+  saveFavorite,
+  type Favorite,
+  type GrantDetail,
+} from '../api.ts';
 import { escapeHtml } from '../dom.ts';
+import { BENEFICIARIES } from '../filters.ts';
 import type { ViewContext } from '../router.ts';
-import { emptyState } from '../ui.ts';
+import { getSession } from '../session.ts';
+import { emptyState, errorState, formatDate, loadingState, statusChip } from '../ui.ts';
 
-export function detailView(root: HTMLElement, { params }: ViewContext): void {
-  root.innerHTML = `
-    <header class="page-header"><h1>Convocatoria ${escapeHtml(params.code)}</h1></header>
-    ${emptyState({ title: 'El detalle de la convocatoria llega en la próxima versión' })}`;
+// The last search, so "Volver a los resultados" goes back to it (saved by the search view).
+const LAST_SEARCH_KEY = 'grantlens.lastSearch';
+
+export function rememberSearch(url: string): void {
+  try {
+    sessionStorage.setItem(LAST_SEARCH_KEY, url);
+  } catch {
+    // storage blocked: the back link goes to the search page
+  }
+}
+
+function lastSearch(): string | null {
+  try {
+    const url = sessionStorage.getItem(LAST_SEARCH_KEY);
+    return url?.startsWith('/?') ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+// Longer extracts start folded (some are tens of thousands of characters).
+export const LONG_EXTRACT = 1200;
+
+const money = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+
+export function formatBudget(amount: number | null): string {
+  return amount === null ? 'No especificado' : money.format(amount);
+}
+
+function beneficiaryLabel(type: string): string {
+  return type in BENEFICIARIES ? BENEFICIARIES[type as keyof typeof BENEFICIARIES] : 'Sin especificar';
+}
+
+function dateHtml(isoDate: string): string {
+  return `<time datetime="${escapeHtml(isoDate)}">${formatDate(isoDate)}</time>`;
+}
+
+function deadlineHtml(grant: GrantDetail): string {
+  if (grant.deadline) return dateHtml(grant.deadline);
+  return escapeHtml(grant.deadline_text ?? 'No especificado');
+}
+
+// An external link: same tab (the user decides), with its destination said in the text.
+function externalLink(href: string, text: string, className: string): string {
+  return `<a class="${className}" href="${escapeHtml(href)}" rel="noopener noreferrer">${text}<span class="visually-hidden"> (sitio externo)</span><svg class="icon-external" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M9 3h4v4M13 3 7 9M11 9.5V13H3V5h3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`;
+}
+
+function backLink(): string {
+  const last = lastSearch();
+  return `<p class="back-link-row"><a class="back-link" href="${escapeHtml(last ?? '/')}">${last ? 'Volver a los resultados' : 'Ir a la búsqueda'}</a></p>`;
+}
+
+function fact(label: string, value: string): string {
+  return `<div class="fact"><dt>${label}</dt><dd>${value}</dd></div>`;
+}
+
+function extractHtml(extract: string): string {
+  const text = `<div class="extract-text">${escapeHtml(extract)}</div>`;
+  if (extract.length <= LONG_EXTRACT) return text;
+  const words = extract.trim().split(/\s+/).length.toLocaleString('es-ES');
+  return `<details class="extract">
+      <summary>Leer el extracto completo <span class="extract-size">(${words} palabras)</span></summary>
+      ${text}
+    </details>`;
+}
+
+function detailHtml(grant: GrantDetail): string {
+  const cancelled = grant.status === 'cancelled';
+  const beneficiaries = grant.beneficiary_types.length
+    ? grant.beneficiary_types.map(beneficiaryLabel).join(', ')
+    : 'No especificado';
+
+  return `
+    ${backLink()}
+    <header class="detail-header">
+      <p class="detail-meta">${statusChip(grant.status)} <span>BDNS ${escapeHtml(grant.bdns_code)}</span></p>
+      <h1 class="detail-title" tabindex="-1">${escapeHtml(grant.title)}</h1>
+      ${grant.issuing_body ? `<p class="detail-body">${escapeHtml(grant.issuing_body)}</p>` : ''}
+      ${
+        // Static warning, right after the title: no role="alert" (it is there from the start).
+        cancelled
+          ? `<div class="alert alert--error alert--page">
+              <p><strong>Esta convocatoria ha sido anulada.</strong> Ya no se puede solicitar; consulta la convocatoria oficial para ver los detalles.</p>
+            </div>`
+          : ''
+      }
+      <div class="detail-actions">
+        <div class="save-slot"></div>
+        ${externalLink(grant.source_url, 'Ver convocatoria oficial', 'button button--secondary')}
+        ${grant.application_url && !cancelled ? externalLink(grant.application_url, 'Solicitar en la sede electrónica', 'button') : ''}
+      </div>
+    </header>
+
+    <div class="detail-layout">
+      <section class="card detail-facts">
+        <h2>Datos clave</h2>
+        <dl class="facts">
+          ${fact('Plazo de solicitud', deadlineHtml(grant))}
+          ${grant.open_date ? fact('Inicio del plazo', dateHtml(grant.open_date)) : ''}
+          ${fact('Presupuesto total', formatBudget(grant.budget_eur))}
+          ${fact('Ámbito', escapeHtml(grant.region ?? 'No especificado'))}
+          ${fact('Quién puede solicitarla', escapeHtml(beneficiaries))}
+        </dl>
+      </section>
+
+      <div class="detail-main stack" style="--stack-space: var(--space-6)">
+        ${
+          grant.ai_summary
+            ? `<section class="ai-summary">
+                <h2>Resumen</h2>
+                <p class="ai-label">Resumen generado por IA a partir del texto oficial. Puede contener errores: consulta siempre la convocatoria oficial.</p>
+                <div class="ai-summary-text">${escapeHtml(grant.ai_summary)}</div>
+              </section>`
+            : ''
+        }
+        ${
+          grant.purpose
+            ? `<section>
+                <h2>Finalidad</h2>
+                <p>${escapeHtml(grant.purpose)}</p>
+              </section>`
+            : ''
+        }
+        ${
+          grant.regulatory_bases
+            ? `<section>
+                <h2>Bases reguladoras</h2>
+                <p>${escapeHtml(grant.regulatory_bases)}</p>
+                ${grant.regulatory_bases_url ? `<p>${externalLink(grant.regulatory_bases_url, 'Ver las bases reguladoras', 'link-external')}</p>` : ''}
+              </section>`
+            : ''
+        }
+        <section>
+          <h2>Extracto oficial</h2>
+          ${
+            grant.extract
+              ? extractHtml(grant.extract)
+              : '<p class="muted">La BDNS todavía no ha publicado el extracto de esta convocatoria. Puedes consultar sus documentos en la convocatoria oficial.</p>'
+          }
+        </section>
+      </div>
+    </div>`;
+}
+
+// "Guardar" / "Guardada" for logged-in users; a link to the login page, which comes back
+// here, for the others. The visible text says the state, so there is no aria-pressed (the
+// guide: one or the other); a hidden part says what pressing does. The result is said in
+// a status message next to the button.
+async function setUpSaveButton(slot: HTMLElement, grant: GrantDetail): Promise<void> {
+  const loginLink = () => {
+    const next = encodeURIComponent(`/grants/${grant.bdns_code}`);
+    slot.innerHTML = `<a class="button button--secondary" href="/login?next=${next}">Guardar<span class="visually-hidden"> (tienes que entrar en tu cuenta)</span></a>`;
+  };
+  if (!getSession()) return loginLink();
+
+  let saved: Favorite | undefined;
+  try {
+    saved = (await listFavorites()).find((f) => f.grant_id === grant.bdns_code);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) return loginLink(); // session ended
+    slot.innerHTML = '';
+    return; // the rest of the page still works
+  }
+
+  slot.innerHTML = `<button class="button button--secondary save-button" type="button"></button>
+    <span class="save-status visually-hidden" role="status"></span>`;
+  const button = slot.querySelector<HTMLButtonElement>('button')!;
+  const status = slot.querySelector<HTMLElement>('.save-status')!;
+  const draw = () => {
+    button.classList.toggle('save-button--saved', Boolean(saved));
+    button.innerHTML = saved
+      ? 'Guardada<span class="visually-hidden">, pulsa para quitarla de Mis ayudas</span>'
+      : 'Guardar<span class="visually-hidden"> en Mis ayudas</span>';
+  };
+  draw();
+
+  button.addEventListener('click', async () => {
+    // aria-disabled, not disabled, while waiting: the button keeps the keyboard focus.
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    button.setAttribute('aria-disabled', 'true');
+    button.setAttribute('aria-busy', 'true');
+    status.textContent = '';
+    try {
+      if (saved) {
+        await deleteFavorite(saved.id);
+        saved = undefined;
+        status.textContent = 'Quitada de Mis ayudas.';
+      } else {
+        saved = await saveFavorite(grant);
+        status.textContent = 'Guardada en Mis ayudas.';
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'ALREADY_SAVED') {
+        saved = (await listFavorites().catch(() => [])).find((f) => f.grant_id === grant.bdns_code);
+      } else {
+        status.textContent = errorMessage(err);
+      }
+    } finally {
+      button.removeAttribute('aria-disabled');
+      button.removeAttribute('aria-busy');
+      draw();
+    }
+  });
+}
+
+export async function detailView(root: HTMLElement, { params }: ViewContext): Promise<void> {
+  root.innerHTML = loadingState('Cargando la convocatoria…');
+  let grant: GrantDetail;
+  try {
+    grant = await getGrant(params.code);
+  } catch (err) {
+    document.title = 'Convocatoria no encontrada · GrantLens';
+    const missing = err instanceof ApiError && (err.status === 404 || err.status === 422);
+    root.innerHTML = missing
+      ? `${backLink()}${emptyState({
+          title: 'Convocatoria no encontrada',
+          text: 'No hay ninguna convocatoria con ese código. Puede que el enlace esté mal o que la convocatoria ya no esté en GrantLens.',
+          actionsHtml: '<a class="button" href="/">Ir a la búsqueda</a>',
+          headingLevel: 1,
+        })}`
+      : `${backLink()}${errorState({
+          title: 'No se ha podido cargar la convocatoria',
+          text: errorMessage(err),
+          headingLevel: 1,
+        })}`;
+    return;
+  }
+
+  document.title = `${grant.title} · GrantLens`;
+  root.innerHTML = detailHtml(grant);
+  // The router put the focus on <main>; once the data is here, move it to the title (only
+  // if the user has not moved it meanwhile).
+  if (document.activeElement === root.closest('main')) root.querySelector<HTMLElement>('h1')!.focus();
+  await setUpSaveButton(root.querySelector<HTMLElement>('.save-slot')!, grant);
 }

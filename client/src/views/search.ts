@@ -6,6 +6,7 @@ import { errorMessage, searchGrants, searchQueryString, type SearchParams, type 
 import { escapeHtml } from '../dom.ts';
 import { BENEFICIARIES, isBeneficiary, isRegion, NATIONAL, REGIONS } from '../filters.ts';
 import { FormChecker } from '../forms.ts';
+import { rememberSearch } from './detail.ts';
 import { navigate, type ViewContext } from '../router.ts';
 import { emptyState, errorState, grantCard, loadingState } from '../ui.ts';
 
@@ -156,6 +157,7 @@ export function searchView(root: HTMLElement, { query }: ViewContext): Promise<v
   });
 
   const results = root.querySelector<HTMLElement>('.search-results')!;
+  if (params) rememberSearch(searchUrl(params)); // for "Volver a los resultados"
   if (!params) {
     results.innerHTML = examplesHtml();
     return;
@@ -225,6 +227,7 @@ function showResults(container: HTMLElement, params: SearchParams, found: Search
     try {
       const next = (await searchGrants(more)).results;
       history.replaceState(null, '', searchUrl(more)); // a reload keeps the longer list
+      rememberSearch(searchUrl(more));
       showResults(container, more, next, found.length);
     } catch (err) {
       button.disabled = false;
