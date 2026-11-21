@@ -1,6 +1,7 @@
 // Client of the GrantLens API. Every call goes to the gateway under /api (PLAN.md, rule 1)
 // and sends the JWT of the session, if there is one.
 import { clearSession, getSession, type Session, type User } from './session.ts';
+import type { GrantStatus } from './ui.ts';
 
 // An error answered by the API ({ "error": { "code", "message" } }) or a network failure.
 export class ApiError extends Error {
@@ -88,4 +89,47 @@ export interface Me extends User {
 
 export function getMe(): Promise<Me> {
   return request<Me>('GET', '/me');
+}
+
+// --- Search (search-service, through the gateway) ---
+
+export interface SearchParams {
+  q: string;
+  region?: string;
+  beneficiary?: string;
+  deadline_after?: string; // YYYY-MM-DD
+  include_closed?: boolean;
+  limit?: number;
+}
+
+export interface SearchResult {
+  bdns_code: string;
+  title: string;
+  issuing_body: string | null;
+  region: string | null;
+  deadline: string | null;
+  status: GrantStatus;
+  score: number;
+  snippet: string;
+  has_summary: boolean;
+}
+
+export interface SearchResponse {
+  query: string;
+  results: SearchResult[];
+}
+
+// The query string of /api/grants/search: only the filters that are set.
+export function searchQueryString(params: SearchParams): string {
+  const query = new URLSearchParams({ q: params.q });
+  if (params.region) query.set('region', params.region);
+  if (params.beneficiary) query.set('beneficiary', params.beneficiary);
+  if (params.deadline_after) query.set('deadline_after', params.deadline_after);
+  if (params.include_closed) query.set('include_closed', 'true');
+  if (params.limit) query.set('limit', String(params.limit));
+  return query.toString();
+}
+
+export function searchGrants(params: SearchParams): Promise<SearchResponse> {
+  return request<SearchResponse>('GET', `/grants/search?${searchQueryString(params)}`);
 }
