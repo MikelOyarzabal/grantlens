@@ -195,3 +195,24 @@ export function saveFavorite(grant: { bdns_code: string; title: string; deadline
 export function deleteFavorite(id: string): Promise<void> {
   return request<void>('DELETE', `/favorites/${encodeURIComponent(id)}`);
 }
+
+export interface FavoriteChanges {
+  status?: FavoriteStatus;
+  notes?: string | null;
+}
+
+export function updateFavorite(id: string, changes: FavoriteChanges): Promise<Favorite> {
+  return request<Favorite>('PATCH', `/favorites/${encodeURIComponent(id)}`, changes);
+}
+
+// "Deshacer" after removing one: saves it again with the same copy, status and notes
+// (users-service gives it a new id).
+export function restoreFavorite(favorite: Favorite): Promise<Favorite> {
+  return request<Favorite>('POST', '/favorites', {
+    grant_id: favorite.grant_id,
+    title_snapshot: favorite.title_snapshot,
+    deadline_snapshot: favorite.deadline_snapshot,
+    status: favorite.status,
+    notes: favorite.notes,
+  });
+}
