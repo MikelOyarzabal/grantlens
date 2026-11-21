@@ -39,7 +39,34 @@ function lastSearch(): string | null {
 // Longer extracts start folded (some are tens of thousands of characters).
 export const LONG_EXTRACT = 1200;
 
-const money = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+// useGrouping 'always': es-ES leaves out the thousands point in 4-digit numbers ("5000 €").
+const money = new Intl.NumberFormat('es-ES', {
+  style: 'currency',
+  currency: 'EUR',
+  maximumFractionDigits: 0,
+  useGrouping: 'always',
+});
+
+// The save status message is cleared after this time, so the next one is a fresh update.
+export const STATUS_CLEAR_MS = 2000;
+
+// Writes a message in a role="status" element and clears it after STATUS_CLEAR_MS.
+// VoiceOver does not read a message identical to the one before it, so a repeated message
+// gets a no-break space at the end (invisible, but a different text).
+export function statusMessenger(status: HTMLElement): (message: string) => void {
+  let last = '';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return (message) => {
+    const text = message === last ? `${message}\u00A0` : message;
+    last = text;
+    status.textContent = text;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      status.textContent = '';
+      last = '';
+    }, STATUS_CLEAR_MS);
+  };
+}
 
 export function formatBudget(amount: number | null): string {
   return amount === null ? 'No especificado' : money.format(amount);
@@ -183,7 +210,7 @@ async function setUpSaveButton(slot: HTMLElement, grant: GrantDetail): Promise<v
   slot.innerHTML = `<button class="button button--secondary save-button" type="button"></button>
     <span class="save-status visually-hidden" role="status"></span>`;
   const button = slot.querySelector<HTMLButtonElement>('button')!;
-  const status = slot.querySelector<HTMLElement>('.save-status')!;
+  const say = statusMessenger(slot.querySelector<HTMLElement>('.save-status')!);
   const draw = () => {
     button.classList.toggle('save-button--saved', Boolean(saved));
     button.innerHTML = saved
@@ -197,21 +224,20 @@ async function setUpSaveButton(slot: HTMLElement, grant: GrantDetail): Promise<v
     if (button.getAttribute('aria-disabled') === 'true') return;
     button.setAttribute('aria-disabled', 'true');
     button.setAttribute('aria-busy', 'true');
-    status.textContent = '';
     try {
       if (saved) {
         await deleteFavorite(saved.id);
         saved = undefined;
-        status.textContent = 'Quitada de Mis ayudas.';
+        say('Quitada de Mis ayudas.');
       } else {
         saved = await saveFavorite(grant);
-        status.textContent = 'Guardada en Mis ayudas.';
+        say('Guardada en Mis ayudas.');
       }
     } catch (err) {
       if (err instanceof ApiError && err.code === 'ALREADY_SAVED') {
         saved = (await listFavorites().catch(() => [])).find((f) => f.grant_id === grant.bdns_code);
       } else {
-        status.textContent = errorMessage(err);
+        say(errorMessage(err));
       }
     } finally {
       button.removeAttribute('aria-disabled');

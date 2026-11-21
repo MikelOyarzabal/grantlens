@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Favorite, GrantDetail } from '../src/api.ts';
 import { startRouter, type Route } from '../src/router.ts';
 import { clearSession, saveSession } from '../src/session.ts';
-import { detailView, formatBudget, LONG_EXTRACT, rememberSearch } from '../src/views/detail.ts';
+import {
+  detailView,
+  formatBudget,
+  LONG_EXTRACT,
+  rememberSearch,
+  STATUS_CLEAR_MS,
+  statusMessenger,
+} from '../src/views/detail.ts';
 import { aneSession, settle } from './helpers.ts';
 
 const routes: Route[] = [{ path: '/grants/:code', title: 'Convocatoria', view: detailView }];
@@ -49,6 +56,7 @@ const FAVORITE: Favorite = {
 interface Api {
   grant?: GrantDetail | 404;
   favorites?: Favorite[];
+  failSave?: boolean; // POST /favorites answers 503
 }
 
 // Fake API for the detail page; records every call as "METHOD path".
@@ -69,6 +77,7 @@ function stubApi(api: Api) {
       }
       if (path === '/favorites' && method === 'GET') return json(200, { favorites: api.favorites ?? [] });
       if (path === '/favorites' && method === 'POST') {
+        if (api.failSave) return json(503, { error: { code: 'SERVICE_UNAVAILABLE', message: 'down' } });
         const saved = { ...FAVORITE, id: 'new-id' };
         api.favorites = [saved];
         return json(201, saved);
@@ -122,6 +131,13 @@ describe('grant detail', () => {
     });
     expect(root.querySelector('time')!.getAttribute('datetime')).toBe('2026-12-31');
     expect(formatBudget(600000)).toMatch(/^600\.000\s€$/);
+  });
+
+  it('groups the thousands of 4-digit budgets too', () => {
+    // Without useGrouping 'always', es-ES writes "5000 €".
+    expect(formatBudget(5000)).toMatch(/^5\.000\s€$/);
+    expect(formatBudget(530)).toMatch(/^530\s€$/);
+    expect(formatBudget(null)).toBe('No especificado');
   });
 
   it('shows the deadline as text when the BDNS gives no date', async () => {
@@ -244,6 +260,24 @@ describe('save button', () => {
     expect(root.querySelector('.save-status')!.textContent).toBe('Quitada de Mis ayudas.');
   });
 
+  it('says the same error twice in a row with a different text, so VoiceOver reads it again', async () => {
+    saveSession(aneSession());
+    stubApi({ grant: grant(), favorites: [], failSave: true });
+    await open('/grants/942109');
+    const button = root.querySelector<HTMLButtonElement>('.save-button')!;
+    const status = root.querySelector<HTMLElement>('.save-status')!;
+
+    button.click();
+    await settle();
+    const first = status.textContent;
+    button.click();
+    await settle();
+
+    expect(first).toBe('El servicio no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.');
+    expect(status.textContent).toBe(`${first}\u00A0`); // the same words, plus a no-break space
+    expect(button.textContent).toBe('Guardar en Mis ayudas');
+  });
+
   it('shows "Guardada" when the grant was already saved', async () => {
     saveSession(aneSession());
     stubApi({ grant: grant(), favorites: [FAVORITE] });
@@ -252,5 +286,29 @@ describe('save button', () => {
     const button = root.querySelector<HTMLButtonElement>('.save-button')!;
     expect(button.classList.contains('save-button--saved')).toBe(true);
     expect(button.textContent).toContain('Guardada');
+  });
+});
+
+describe('status messages', () => {
+  it('are cleared after a moment, and a message after that is not treated as a repeat', () => {
+    vi.useFakeTimers();
+    try {
+      const status = document.createElement('span');
+      const say = statusMessenger(status);
+
+      say('Guardada en Mis ayudas.');
+      expect(status.textContent).toBe('Guardada en Mis ayudas.');
+      say('Guardada en Mis ayudas.');
+      expect(status.textContent).toBe('Guardada en Mis ayudas.\u00A0');
+      say('Guardada en Mis ayudas.');
+      expect(status.textContent).toBe('Guardada en Mis ayudas.'); // alternates
+
+      vi.advanceTimersByTime(STATUS_CLEAR_MS);
+      expect(status.textContent).toBe('');
+      say('Guardada en Mis ayudas.');
+      expect(status.textContent).toBe('Guardada en Mis ayudas.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
