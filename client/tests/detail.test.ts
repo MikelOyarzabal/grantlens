@@ -179,10 +179,45 @@ describe('grant detail', () => {
     await open('/grants/942109');
     expect(root.querySelector('.ai-summary')).toBeNull();
 
-    stubApi({ grant: grant({ ai_summary: '• Qué es: una beca.' }) });
+    stubApi({
+      grant: grant({
+        ai_summary:
+          '- Qué es: Becas de movilidad.\n- Para quién: Estudiantes de grado.\n- Cuánto: 300 € al mes.\n- Plazo: Hasta el 15/12/2026.\n- Requisitos clave: <b>B2</b> de idioma.',
+        ai_summary_model: 'ollama:qwen3:8b',
+        ai_summary_at: '2026-11-22T17:54:44Z',
+      }),
+    });
     await open('/grants/942109');
-    expect(root.querySelector('.ai-summary h2')!.textContent).toBe('Resumen');
-    expect(root.querySelector('.ai-label')!.textContent).toContain('Resumen generado por IA');
+    const section = root.querySelector('.ai-summary')!;
+    expect(section.getAttribute('aria-labelledby')).toBe('ai-summary-title');
+    expect(section.querySelector('h2')!.textContent).toBe('Resumen');
+    expect(section.querySelector('.ai-badge')!.textContent).toBe('Resumen generado por IA');
+    const rows = [...section.querySelectorAll('.ai-summary-row')].map((r) => [
+      r.querySelector('dt')!.textContent,
+      r.querySelector('dd')!.textContent,
+    ]);
+    expect(rows).toEqual([
+      ['Qué es', 'Becas de movilidad.'],
+      ['Para quién', 'Estudiantes de grado.'],
+      ['Cuánto', '300 € al mes.'],
+      ['Plazo', 'Hasta el 15/12/2026.'],
+      ['Requisitos clave', '<b>B2</b> de idioma.'], // text, never HTML
+    ]);
+    expect(section.querySelector('b')).toBeNull();
+    const note = section.querySelector('.ai-note')!;
+    expect(note.textContent).toContain('con el modelo qwen3:8b el 22 nov 2026');
+    expect(note.textContent).toContain('comprueba siempre los datos en la convocatoria oficial');
+    // Before the official purpose and extract.
+    const finalidad = [...root.querySelectorAll('h2')].find((h) => h.textContent === 'Finalidad')!;
+    expect(section.compareDocumentPosition(finalidad) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows a summary in another shape as plain text', async () => {
+    stubApi({ grant: grant({ ai_summary: 'Un resumen sin viñetas.', ai_summary_model: null, ai_summary_at: null }) });
+    await open('/grants/942109');
+    expect(root.querySelector('.ai-summary-list')).toBeNull();
+    expect(root.querySelector('.ai-summary-text')!.textContent).toBe('Un resumen sin viñetas.');
+    expect(root.querySelector('.ai-note')!.textContent).toMatch(/^Generado automáticamente a partir del texto oficial\. /);
   });
 
   it('folds a long extract into <details>', async () => {

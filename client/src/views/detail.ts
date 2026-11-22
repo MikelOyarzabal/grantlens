@@ -1,5 +1,5 @@
 // View /grants/:code (task 2.6): everything about one grant, the official links and
-// the "Guardar" button. The AI summary block appears once task 3.1 fills ai_summary.
+// the "Guardar" button, and the AI summary (task 3.2) when the ingestion has written one.
 import {
   ApiError,
   deleteFavorite,
@@ -109,6 +109,47 @@ function extractHtml(extract: string): string {
     </details>`;
 }
 
+// The summary is five lines "- Qué es: …" (common/llm/prompts.py). Each becomes a row of a
+// <dl>; a text in any other shape is shown as it is.
+export function parseSummary(text: string): { label: string; value: string }[] | null {
+  const rows = text
+    .split('\n')
+    .map((line) => /^\s*[-•*]\s*([^:]{2,30}):\s*(.+)$/.exec(line))
+    .filter((match) => match !== null)
+    .map((match) => ({ label: match[1].trim(), value: match[2].trim() }));
+  return rows.length > 0 ? rows : null;
+}
+
+// "ollama:qwen3:8b" -> "qwen3:8b": the model, without the provider.
+function modelName(label: string | null): string | null {
+  if (!label) return null;
+  const [, ...model] = label.split(':');
+  return model.length ? model.join(':') : label;
+}
+
+// The AI summary, labelled as such in words (not only by its colour) and next to its heading,
+// so it is read first; with the model and the date, and a reminder to check the official call.
+function aiSummaryHtml(summary: string, model: string | null, at: string | null): string {
+  const rows = parseSummary(summary);
+  const body = rows
+    ? `<dl class="ai-summary-list">${rows
+        .map((r) => `<div class="ai-summary-row"><dt>${escapeHtml(r.label)}</dt><dd>${escapeHtml(r.value)}</dd></div>`)
+        .join('')}</dl>`
+    : `<div class="ai-summary-text">${escapeHtml(summary)}</div>`;
+  const name = modelName(model);
+  const made = [name ? `con el modelo ${escapeHtml(name)}` : '', at ? `el ${dateHtml(at.slice(0, 10))}` : ''].filter(
+    Boolean,
+  );
+  return `<section class="ai-summary" aria-labelledby="ai-summary-title">
+      <div class="ai-summary-head">
+        <h2 id="ai-summary-title">Resumen</h2>
+        <p class="ai-badge">Resumen generado por IA</p>
+      </div>
+      ${body}
+      <p class="ai-note">Generado automáticamente a partir del texto oficial${made.length ? ' ' + made.join(' ') : ''}. Puede contener errores: comprueba siempre los datos en la convocatoria oficial.</p>
+    </section>`;
+}
+
 function detailHtml(grant: GrantDetail): string {
   const cancelled = grant.status === 'cancelled';
   const beneficiaries = grant.beneficiary_types.length
@@ -150,13 +191,7 @@ function detailHtml(grant: GrantDetail): string {
 
       <div class="detail-main stack" style="--stack-space: var(--space-6)">
         ${
-          grant.ai_summary
-            ? `<section class="ai-summary">
-                <h2>Resumen</h2>
-                <p class="ai-label">Resumen generado por IA a partir del texto oficial. Puede contener errores: consulta siempre la convocatoria oficial.</p>
-                <div class="ai-summary-text">${escapeHtml(grant.ai_summary)}</div>
-              </section>`
-            : ''
+          grant.ai_summary ? aiSummaryHtml(grant.ai_summary, grant.ai_summary_model, grant.ai_summary_at) : ''
         }
         ${
           grant.purpose
