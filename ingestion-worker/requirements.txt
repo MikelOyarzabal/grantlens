@@ -6,3 +6,5 @@ sentence-transformers>=6.2,<7
 apscheduler>=3.11,<4
 tzdata>=2024.1
 pypdf>=6.1,<8
+# Only used with LLM_PROVIDER=anthropic (official SDK)
+anthropic>=1,<2

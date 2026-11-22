@@ -192,6 +192,35 @@ region filter. See `docs/search-eval.md`, finding 1.
   of their issuing body, or `NULL` (see "Region mapping" above).
 - `max_amount_eur` stays NULL; the UI shows `budget_eur`.
 
+## LLM for the AI summaries (task 3.1, 2026-11-22)
+
+Adapter in `common/llm/` (shared by ingestion-worker and search-service): `provider.py` (interface,
+`LLM_PROVIDER`/`LLM_MODEL`), `ollama.py`, `gemini.py`, `anthropic.py` and `prompts.py`. The
+summaries are written by the ingestion worker (`worker/summaries.py`), once per grant.
+
+### Local model
+
+- **Model:** Qwen3 8B, quantized to 4 bits (Q4_K_M, 8.19B parameters, 5.0 GB file, 40K context).
+  In Ollama it is used as `qwen3:8b` with an 8K context (`num_ctx`): 6.0 GB in the GPU, all of it
+  on an RTX 4060 Laptop (8 GB; ~6.9 GB free with Windows running). `qwen3.5:9b` (6.6–7.6 GB)
+  would not fit whole with its context.
+- **Where it comes from:** the official Qwen organization on Hugging Face,
+  <https://huggingface.co/Qwen/Qwen3-8B-GGUF>, file `Qwen3-8B-Q4_K_M.gguf`, pulled with
+  `ollama pull hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M` and copied as `qwen3:8b`
+  (`ollama cp`). The Ollama library has the same model (`ollama pull qwen3:8b`, Q4_K_M), but on
+  2026-11-22 its download servers (Cloudflare R2) could not be reached from this network.
+- **Runtime:** container `ollama/ollama:0.40.17` (compose profile `ollama`) with the NVIDIA GPU
+  through Docker Desktop + WSL 2; the log shows `library=CUDA … RTX 4060 Laptop GPU` and
+  `ollama ps` shows `100% GPU`.
+- **Thinking off:** Qwen3 reasons before answering by default. The adapter sends
+  `"think": false` (Ollama `/api/chat`) **and** Qwen3's own switch `/no_think` at the end of the
+  user message: with the Hugging Face GGUF, `"think": false` alone is ignored and the model writes
+  ~650 tokens of reasoning, in English and without `<think>` tags, into the answer. With both, the
+  answer is ~100–170 tokens and starts at most with a stray `</think>`, which
+  `prompts.clean_summary` removes (it also removes whole `<think>…</think>` blocks).
+- **Speed measured (2026-11-22):** 3.4–4.1 s per summary on average (2.3–5.1 s), ~47 tokens/s,
+  prompts of 1,000–2,800 tokens.
+
 ### Test fixtures
 
 Real responses saved on 2026-11-09 for the ingestion tests (tasks 1.2, 1.3, 4.1):

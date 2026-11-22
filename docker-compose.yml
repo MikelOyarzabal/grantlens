@@ -55,6 +55,9 @@ services:
       dockerfile: ingestion-worker/Dockerfile
     environment:
       BDNS_CACHE_DIR: /srv/.cache/bdns
+    extra_hosts:
+      # OLLAMA_URL=http://host.docker.internal:11434 (Ollama installed on the host) also on Linux
+      - "host.docker.internal:host-gateway"
     volumes:
       # BDNS responses cached on disk (folder ignored by git)
       - ./ingestion-worker/.cache/bdns:/srv/.cache/bdns
@@ -113,10 +116,38 @@ services:
     restart: unless-stopped
     networks: [grantlens]
 
+  # ---------- Local LLM (optional) ----------
+  # Only with LLM_PROVIDER=ollama on a machine with an NVIDIA GPU:
+  #   docker compose --profile ollama up -d
+  # Without the profile it does not start, so the stack also runs on machines without a GPU
+  # (LLM_PROVIDER=gemini/anthropic, or Ollama installed on the host: see the README).
+  ollama:
+    image: ollama/ollama:0.40.17
+    profiles: [ollama]
+    volumes:
+      - ollama-models:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 10m        # keep the model in VRAM between summaries
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [grantlens]
+
 networks:
   grantlens:
 
 volumes:
+  ollama-models:
   users-db-data:
   grants-db-data:
   qdrant-data:

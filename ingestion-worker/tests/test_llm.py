@@ -1,0 +1,235 @@
+"""Tests for the LLM adapter (common/llm): prompts, answer clean-up, providers and settings.
+No real LLM is called: the HTTP providers get a fake transport, Claude a fake SDK client."""
+
+import json
+from datetime import date
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from common.llm.gemini import GeminiProvider
+from common.llm.ollama import OllamaProvider
+from common.llm.prompts import (
+    MAX_TEXT_CHARS,
+    GrantText,
+    MalformedSummary,
+    clean_summary,
+    cut_text,
+    summary_user_message,
+)
+from common.llm.provider import (
+    LLMConfigError,
+    LLMError,
+    LLMUnavailable,
+    provider_from_env,
+)
+
+GOOD = """- Qué es: Ayudas para estudiar en el extranjero.
+- Para quién: Estudiantes de grado.
+- Cuánto: 300 € al mes.
+- Plazo: Hasta el 15/12/2026.
+- Requisitos clave: Estar matriculado; nivel B2 de idioma."""
+
+GRANT = GrantText(
+    bdns_code="942109",
+    title="Becas Erasmus+ 2026-2027",
+    text="Primero. Beneficiarios: estudiantes de grado.",
+    issuing_body="Universidad del País Vasco",
+    region="País Vasco",
+    deadline=date(2026, 12, 15),
+    budget_eur=600000,
+)
+
+
+def test_the_message_has_the_fields_and_the_official_text():
+    message = summary_user_message(GRANT)
+    assert "- Título: Becas Erasmus+ 2026-2027" in message
+    assert "- Fin del plazo de solicitud: 15/12/2026" in message
+    assert "- Presupuesto total: 600.000 €" in message
+    assert "Primero. Beneficiarios: estudiantes de grado." in message
+    assert "recortado" not in message
+
+
+def test_missing_fields_say_no_especificado_and_the_text_deadline_is_used():
+    grant = GrantText(bdns_code="1", title="X", text="Texto", deadline_text="15 días hábiles")
+    message = summary_user_message(grant)
+    assert "- Fin del plazo de solicitud: 15 días hábiles" in message
+    assert "- Órgano convocante: no especificado" in message
+    assert "- Presupuesto total: no especificado" in message
+
+
+def test_long_texts_are_cut_between_words_and_the_model_is_told():
+    text = "palabra " * 5000
+    cut, was_cut = cut_text(text)
+    assert was_cut and len(cut) <= MAX_TEXT_CHARS and cut.endswith("palabra")
+    grant = GrantText(bdns_code="1", title="X", text=text)
+    assert "se ha recortado" in summary_user_message(grant)
+
+
+def test_clean_summary_keeps_the_five_bullets_in_order():
+    messy = "Aquí tienes el resumen:\n\n" + GOOD.replace("- Cuánto", "* **Cuánto**").replace("Qué es:", "**Qué es:**")
+    assert clean_summary(messy) == GOOD
+    assert clean_summary("<think>razono</think>\n" + GOOD) == GOOD
+
+
+def test_reasoning_that_leaks_into_the_answer_is_removed():
+    # Reasoning that even imitates the labels must not end up in the summary.
+    reasoning = "<think>\nVeamos. Plazo: creo que es en enero.\nCuánto: no lo sé.\n</think>\n"
+    assert clean_summary(reasoning + GOOD) == GOOD
+    assert clean_summary(GOOD.replace("- Cuánto", "<THINK>dudo</THINK>\n- Cuánto")) == GOOD
+    assert clean_summary("Plazo: mal</think>\n" + GOOD) == GOOD  # only the closing tag left
+    # A block never closed (the answer was cut while reasoning): nothing usable after it.
+    with pytest.raises(MalformedSummary):
+        clean_summary("<think>\nQué es: algo\nPara quién: alguien")
+
+
+def test_a_summary_without_all_bullets_is_rejected():
+    with pytest.raises(MalformedSummary, match="Plazo"):
+        clean_summary(GOOD.replace("- Plazo: Hasta el 15/12/2026.\n", ""))
+
+
+def fake_http(handler):
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_ollama_sends_the_chat_request_without_thinking():
+    seen = {}
+
+    def handler(request):
+        seen.update(url=str(request.url), body=json.loads(request.content))
+        return httpx.Response(
+            200, json={"message": {"content": GOOD}, "prompt_eval_count": 900, "eval_count": 120}
+        )
+
+    provider = OllamaProvider("qwen3:8b", "http://ollama:11434/", fake_http(handler))
+    summary, completion = provider.summarize(GRANT)
+
+    assert summary == GOOD
+    assert (completion.input_tokens, completion.output_tokens) == (900, 120)
+    assert seen["url"] == "http://ollama:11434/api/chat"
+    assert seen["body"]["model"] == "qwen3:8b"
+    assert seen["body"]["think"] is False and seen["body"]["stream"] is False
+    assert seen["body"]["options"]["num_ctx"] == 8192
+    assert [m["role"] for m in seen["body"]["messages"]] == ["system", "user"]
+    assert seen["body"]["messages"][1]["content"].endswith("\n\n/no_think")  # Qwen3's switch
+    assert provider.label == "ollama:qwen3:8b"
+
+
+def test_the_no_think_switch_is_only_for_qwen3():
+    seen = {}
+
+    def handler(request):
+        seen.update(body=json.loads(request.content))
+        return httpx.Response(200, json={"message": {"content": "hola"}})
+
+    OllamaProvider("llama3.2:3b", "http://ollama:11434", fake_http(handler)).complete("s", "u", 10)
+    assert seen["body"]["messages"][1]["content"] == "u"
+
+
+def test_a_stray_closing_think_tag_from_qwen3_is_removed():
+    # What qwen3:8b really answers with "/no_think": an empty reasoning block's closing tag.
+    answer = "</think>\n\n" + GOOD
+    provider = OllamaProvider(
+        "qwen3:8b", "http://ollama:11434", fake_http(lambda r: httpx.Response(200, json={"message": {"content": answer}}))
+    )
+    summary, _ = provider.summarize(GRANT)
+    assert summary == GOOD and "think" not in summary
+
+
+def test_ollama_down_or_without_the_model_is_unavailable():
+    def refused(request):
+        raise httpx.ConnectError("refused")
+
+    with pytest.raises(LLMUnavailable, match="not reachable"):
+        OllamaProvider("qwen3:8b", "http://ollama:11434", fake_http(refused)).complete("s", "u", 10)
+    missing = fake_http(lambda r: httpx.Response(404, json={"error": "model not found"}))
+    with pytest.raises(LLMUnavailable, match="ollama pull qwen3:8b"):
+        OllamaProvider("qwen3:8b", "http://ollama:11434", missing).complete("s", "u", 10)
+
+
+def test_gemini_request_and_answer():
+    seen = {}
+
+    def handler(request):
+        seen.update(url=str(request.url), key=request.headers["x-goog-api-key"], body=json.loads(request.content))
+        return httpx.Response(200, json={
+            "candidates": [{"finishReason": "STOP", "content": {"parts": [
+                {"text": "pensando", "thought": True}, {"text": GOOD},
+            ]}}],
+            "usageMetadata": {"promptTokenCount": 800, "candidatesTokenCount": 100},
+        })  # fmt: skip
+
+    summary, completion = GeminiProvider("gemini-3.5-flash-lite", "k", fake_http(handler)).summarize(GRANT)
+    assert summary == GOOD and completion.input_tokens == 800
+    assert seen["url"].endswith("/v1beta/models/gemini-3.5-flash-lite:generateContent")
+    assert seen["key"] == "k"
+    assert seen["body"]["systemInstruction"]["parts"][0]["text"].startswith("Eres un asistente")
+
+
+def test_gemini_blocked_answer_and_rate_limit():
+    blocked = fake_http(lambda r: httpx.Response(200, json={"candidates": [{"finishReason": "SAFETY"}]}))
+    with pytest.raises(LLMError, match="SAFETY"):
+        GeminiProvider("m", "k", blocked).complete("s", "u", 10)
+    limited = fake_http(lambda r: httpx.Response(429, json={"error": {}}))
+    with pytest.raises(LLMUnavailable):
+        GeminiProvider("m", "k", limited).complete("s", "u", 10)
+
+
+class FakeClaude:
+    def __init__(self, response):
+        self.response, self.calls = response, []
+        self.messages = self
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.response
+
+
+def claude_response(text, stop_reason="end_turn"):
+    return SimpleNamespace(
+        stop_reason=stop_reason,
+        stop_details=None,
+        content=[SimpleNamespace(type="thinking", thinking=""), SimpleNamespace(type="text", text=text)],
+        usage=SimpleNamespace(input_tokens=700, output_tokens=90),
+    )
+
+
+def test_anthropic_uses_the_sdk_with_low_effort():
+    from common.llm.anthropic import AnthropicProvider
+
+    fake = FakeClaude(claude_response(GOOD))
+    summary, completion = AnthropicProvider("claude-haiku-5-5", "k", client=fake).summarize(GRANT)
+    assert summary == GOOD and completion.output_tokens == 90
+    call = fake.calls[0]
+    assert call["model"] == "claude-haiku-5-5"
+    assert call["output_config"] == {"effort": "low"}
+    assert call["system"].startswith("Eres un asistente")
+
+
+def test_anthropic_refusal_is_an_error():
+    from common.llm.anthropic import AnthropicProvider
+
+    fake = FakeClaude(claude_response("", stop_reason="refusal"))
+    with pytest.raises(LLMError, match="declined"):
+        AnthropicProvider("claude-haiku-5-5", "k", client=fake).complete("s", "u", 10)
+
+
+def test_provider_from_env():
+    assert provider_from_env({}) is None
+    assert provider_from_env({"LLM_PROVIDER": "none"}) is None
+
+    ollama = provider_from_env({"LLM_PROVIDER": "ollama"})
+    assert (ollama.model, ollama.url) == ("qwen3:8b", "http://ollama:11434")
+    host = provider_from_env(
+        {"LLM_PROVIDER": "ollama", "LLM_MODEL": "qwen3:4b", "OLLAMA_URL": "http://host.docker.internal:11434"}
+    )
+    assert (host.model, host.url) == ("qwen3:4b", "http://host.docker.internal:11434")
+
+    assert provider_from_env({"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k"}).model == "gemini-3.5-flash-lite"
+    assert provider_from_env({"LLM_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": "k"}).model == "claude-haiku-5-5"
+
+    with pytest.raises(LLMConfigError, match="GEMINI_API_KEY"):
+        provider_from_env({"LLM_PROVIDER": "gemini"})
+    with pytest.raises(LLMConfigError, match="Unknown"):
+        provider_from_env({"LLM_PROVIDER": "openai"})

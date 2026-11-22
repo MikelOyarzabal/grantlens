@@ -213,6 +213,7 @@ def quiet_run(monkeypatch):
     monkeypatch.setattr(main, "refresh_statuses", lambda conn: 0)
     monkeypatch.setattr(main.pdf_text, "fill_pdf_texts", lambda conn, bdns: 0)
     monkeypatch.setattr(main.chunk_embed, "run", lambda conn, qdrant, embedder: [])
+    monkeypatch.setattr(main.summaries, "run", lambda conn: None)
 
 
 def test_successful_run_is_recorded_with_counts(quiet_run):

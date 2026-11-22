@@ -1,7 +1,8 @@
 """Ingestion worker entry point.
 
 One ingestion run = BDNS download -> grants-db (normalize) -> statuses -> PDF text of grants
-without an extract (pdf_text) -> Qdrant (chunk_embed).
+without an extract (pdf_text) -> Qdrant (chunk_embed) -> AI summaries (summaries, at most
+SUMMARY_LIMIT_PER_RUN per run; skipped if no LLM is configured or reachable).
 
     python -m worker.main               # scheduler: runs every night (INGEST_CRON)
     python -m worker.main --once        # one run now, then exit
@@ -42,7 +43,7 @@ from qdrant_client import QdrantClient
 
 from common.embeddings import Embedder, SentenceTransformerEmbedder
 from common.migrate import run_migrations
-from worker import chunk_embed, pdf_text, runs
+from worker import chunk_embed, pdf_text, runs, summaries
 from worker.bdns import BdnsClient, client_from_env
 from worker.normalize import refresh_statuses, save_grants, to_record
 
@@ -86,6 +87,8 @@ def run_ingestion(
             changed = refresh_statuses(conn)
             with_pdf = pdf_text.fill_pdf_texts(conn, bdns)
             indexed = chunk_embed.run(conn, qdrant, embedder)
+            # Last, and never fails the run: the grants are already saved and searchable.
+            summarized = summaries.run(conn)
         except Exception as exc:
             runs.fail_run(conn, run_id, f"{type(exc).__name__}: {exc}")
             raise
@@ -93,8 +96,9 @@ def run_ingestion(
 
         log.info(
             "Ingestion finished in %.0f s: %s new and %s updated grants, %s statuses changed, "
-            "%s with new PDF text, %s re-indexed. %s",
-            time.monotonic() - started, saved.new, saved.updated, changed, with_pdf, len(indexed), bdns.stats,
+            "%s with new PDF text, %s re-indexed, %s. %s",
+            time.monotonic() - started, saved.new, saved.updated, changed, with_pdf, len(indexed),
+            summarized or "no AI summaries", bdns.stats,
         )  # fmt: skip
         return True
     finally:
