@@ -117,6 +117,16 @@ function onClick(event: MouseEvent): void {
   if (!link || link.target || link.hasAttribute('download')) return;
   if (link.origin !== location.origin || link.pathname.startsWith('/api/')) return;
   event.preventDefault();
+  // A link to a part of this page ("Saltar al contenido" → #app): move the focus there.
+  // Left to the browser, the new #hash would fire popstate and draw the page again.
+  if (link.hash && link.pathname === location.pathname && link.search === location.search) {
+    const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+    if (target) {
+      if (!target.matches('a[href], button, input, select, textarea, [tabindex]')) target.tabIndex = -1;
+      target.focus(); // also scrolls to it
+    }
+    return;
+  }
   if (link.pathname + link.search !== location.pathname + location.search) {
     navigate(link.pathname + link.search);
   }

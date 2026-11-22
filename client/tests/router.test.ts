@@ -96,6 +96,20 @@ describe('router', () => {
     expect(document.querySelector('a[href="/"]')!.hasAttribute('aria-current')).toBe(false);
   });
 
+  it('moves the focus with "Saltar al contenido" without drawing the page again', async () => {
+    document.body.insertAdjacentHTML('afterbegin', '<a class="skip-link" href="#app">Saltar al contenido</a>');
+    root.id = 'app';
+    root.tabIndex = -1;
+    await open('/grants/7');
+    root.firstChild!.textContent = 'still the same page';
+    document.querySelector<HTMLAnchorElement>('.skip-link')!.click();
+    await settle();
+
+    expect(document.activeElement).toBe(root);
+    expect(location.pathname + location.hash).toBe('/grants/7'); // no #app in the URL
+    expect(root.textContent).toBe('still the same page');
+  });
+
   it('goes back with the browser button', async () => {
     await open('/');
     navigate('/grants/1');
