@@ -218,6 +218,14 @@ summaries are written by the ingestion worker (`worker/summaries.py`), once per 
   ~650 tokens of reasoning, in English and without `<think>` tags, into the answer. With both, the
   answer is ~100–170 tokens and starts at most with a stray `</think>`, which
   `prompts.clean_summary` removes (it also removes whole `<think>…</think>` blocks).
+- **Fact check before saving** (`common/llm/facts.py`): every amount in euros and every date in a
+  summary must also be in the grant's whole text (not the cut one) or in the BDNS fields the
+  prompt gives (budget, also rounded as the prompt shows it, and deadline). Formats are
+  normalized ("2.000 €" = "2000 euros", "22/11/2026" = "22 de noviembre de 2026"; month names in
+  Spanish, Catalan and Galician). If something is missing, the summary is not saved:
+  `ai_summary_status = 'needs_review'` and the rejected summary with the reason go to
+  `ai_summary_review` (migration `007_ai_summary_review.sql`), and the grant is not tried again.
+  It catches wrong or invented figures, not wrong names or beneficiaries.
 - **Speed measured (2026-11-22):** 3.4–4.1 s per summary on average (2.3–5.1 s), ~47 tokens/s,
   prompts of 1,000–2,800 tokens.
 
