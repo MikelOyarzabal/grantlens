@@ -62,7 +62,9 @@ docker compose --profile ollama up -d
 docker compose exec ollama ollama pull qwen3:8b
 ```
 
-`OLLAMA_URL=http://ollama:11434` (the default). Check that it uses the GPU: `docker compose exec ollama ollama ps` must say `100% GPU`.
+The model is downloaded only by that `ollama pull`, once: it is kept in the `ollama-models` volume, and nothing downloads it again when the stack starts. If the model is missing, the summaries are skipped and the worker log says which `ollama pull` to run.
+
+`OLLAMA_URL=http://ollama:11434` (the default). Check that it uses the GPU: `docker compose exec ollama ollama ps` must say `100% GPU` after a summary.
 
 If `ollama pull` fails because the network blocks Ollama's download servers, pull the same model from the official Qwen repository on Hugging Face and give it the usual name:
 
@@ -73,7 +75,20 @@ docker compose exec ollama ollama cp hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M qwen3:8b
 
 ### Ollama installed on the host (no NVIDIA GPU, or macOS)
 
-Install Ollama from <https://ollama.com>, run `ollama pull qwen3:8b` (or a smaller model such as `qwen3:4b` with `LLM_MODEL=qwen3:4b` on a slow machine), and set `OLLAMA_URL=http://host.docker.internal:11434`. Do not start the `ollama` profile. Without a GPU it works, but each summary takes much longer.
+Install Ollama from <https://ollama.com> and get the model in a terminal:
+
+```bash
+ollama pull qwen3:8b
+```
+
+or, if that network cannot reach Ollama's download servers, from the official Qwen repository on Hugging Face:
+
+```bash
+ollama pull hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M
+ollama cp hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M qwen3:8b
+```
+
+Then set `OLLAMA_URL=http://host.docker.internal:11434` in `.env` and do not start the `ollama` profile. Without a GPU it works, but each summary takes much longer; a smaller model (`ollama pull qwen3:4b` and `LLM_MODEL=qwen3:4b`) is faster.
 
 ### Generating summaries by hand
 

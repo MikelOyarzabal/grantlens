@@ -84,6 +84,32 @@ def test_reasoning_that_leaks_into_the_answer_is_removed():
         clean_summary("<think>\nQué es: algo\nPara quién: alguien")
 
 
+def test_five_lines_without_labels_are_taken_in_order():
+    # Real answer of qwen3:8b for grant 940858 (labels missing, a stray </think> first).
+    raw = (
+        "</think>\n\nAyudas para financiar doctorados con mención industrial.  \n"
+        "Estudiantes matriculados en doctorados con mención industrial.  \n"
+        "Importe por beneficiario: 300 € anuales.  \n"
+        "Plazo: 10 días hábiles desde la publicación en el DOGV.  \n"
+        "Requisitos clave: estar matriculado en un doctorado con mención industrial."
+    )
+    assert clean_summary(raw) == (
+        "- Qué es: Ayudas para financiar doctorados con mención industrial.\n"
+        "- Para quién: Estudiantes matriculados en doctorados con mención industrial.\n"
+        "- Cuánto: Importe por beneficiario: 300 € anuales.\n"
+        "- Plazo: 10 días hábiles desde la publicación en el DOGV.\n"
+        "- Requisitos clave: estar matriculado en un doctorado con mención industrial."
+    )
+
+
+def test_unlabeled_answers_with_other_than_five_lines_are_rejected():
+    four = "Ayudas.\nEstudiantes.\n300 €.\nHasta el 1/12/2026."
+    with pytest.raises(MalformedSummary, match="missing bullets"):
+        clean_summary(four)
+    with pytest.raises(MalformedSummary):
+        clean_summary(four + "\nRequisitos.\nUna línea de más.")
+
+
 def test_a_summary_without_all_bullets_is_rejected():
     with pytest.raises(MalformedSummary, match="Plazo"):
         clean_summary(GOOD.replace("- Plazo: Hasta el 15/12/2026.\n", ""))

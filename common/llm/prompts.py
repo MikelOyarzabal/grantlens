@@ -119,8 +119,27 @@ def clean_summary(raw: str) -> str:
                 break
     missing = [label for label in SUMMARY_LABELS if label not in found]
     if missing:
-        raise MalformedSummary(f"missing bullets: {', '.join(missing)}")
+        by_order = _by_order(raw)
+        if by_order is None:
+            raise MalformedSummary(f"missing bullets: {', '.join(missing)}")
+        found = by_order
     return "\n".join(f"- {label}: {found[label]}" for label in SUMMARY_LABELS)
+
+
+def _by_order(raw: str) -> dict[str, str] | None:
+    """Some answers have the five lines in the right order but without their labels
+    ("Ayudas para…", "Estudiantes de…"). With exactly five non-empty lines, they are taken in
+    order; a line that does start with its own label loses it. Any other number of lines: None."""
+    lines = [line.strip().lstrip("-*•· ").replace("**", "").strip() for line in raw.splitlines()]
+    lines = [line for line in lines if line]
+    if len(lines) != len(SUMMARY_LABELS):
+        return None
+    found = {}
+    for label, line in zip(SUMMARY_LABELS, lines):
+        if line.lower().startswith(label.lower() + ":"):
+            line = line[len(label) + 1 :].strip()
+        found[label] = line
+    return found
 
 
 # --- Eligibility assistant (task 3.5, optional): defined with the interface, used later. ---
