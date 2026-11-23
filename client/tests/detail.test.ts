@@ -54,7 +54,7 @@ const FAVORITE: Favorite = {
 };
 
 interface Api {
-  grant?: GrantDetail | 404;
+  grant?: GrantDetail | 404 | 503 | 'network';
   favorites?: Favorite[];
   failSave?: boolean; // POST /favorites answers 503
 }
@@ -71,6 +71,10 @@ function stubApi(api: Api) {
       const path = url.replace(/^\/api/, '');
       calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       if (path.startsWith('/grants/')) {
+        if (api.grant === 503) {
+          return json(503, { error: { code: 'SERVICE_UNAVAILABLE', message: 'search-service is not available' } });
+        }
+        if (api.grant === 'network') throw new TypeError('Failed to fetch');
         return api.grant === 404 || !api.grant
           ? json(404, { error: { code: 'NOT_FOUND', message: 'No grant' } })
           : json(200, api.grant);
@@ -239,6 +243,40 @@ describe('grant detail', () => {
 
     expect(root.querySelector('h1')!.textContent).toBe('Convocatoria no encontrada');
     expect(root.querySelector<HTMLAnchorElement>('.state-actions a')!.getAttribute('href')).toBe('/');
+  });
+
+  it('does not call the API for a code that is not a number', async () => {
+    const calls = stubApi({ grant: grant() });
+    await open('/grants/abc');
+    expect(root.querySelector('h1')!.textContent).toBe('Convocatoria no encontrada');
+    expect(calls.filter((c) => c.path.startsWith('/grants/'))).toEqual([]);
+  });
+
+  it('says the service is unavailable, not "not found", while search-service is restarting', async () => {
+    const api: Api = { grant: 503 };
+    const calls = stubApi(api);
+    await open('/grants/942109');
+
+    expect(root.querySelector('h1')!.textContent).toBe('No se ha podido cargar la convocatoria');
+    expect(root.querySelector('[role="alert"]')!.textContent).toContain('El servicio no está disponible ahora mismo');
+    expect(document.title).toBe('No se ha podido cargar la convocatoria · GrantLens');
+    expect(root.textContent).not.toContain('no encontrada');
+
+    // Once it is back, "Reintentar" loads the grant, and the focus goes to its title.
+    api.grant = grant();
+    root.querySelector<HTMLButtonElement>('[data-retry]')!.click();
+    await settle();
+    await settle();
+    expect(root.querySelector('h1')!.textContent).toBe('Becas de movilidad Erasmus+ 2026-2027');
+    expect(document.activeElement).toBe(root.querySelector('h1'));
+    expect(calls.filter((c) => c.path === '/grants/942109')).toHaveLength(2);
+  });
+
+  it('says the service is unavailable on a network error too', async () => {
+    stubApi({ grant: 'network' });
+    await open('/grants/942109');
+    expect(root.querySelector('[role="alert"]')!.textContent).toContain('El servicio no está disponible ahora mismo');
+    expect(root.querySelector('[data-retry]')).not.toBeNull();
   });
 
   it('goes back to the last search', async () => {

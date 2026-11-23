@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, errorMessage, getMe, login, request } from '../src/api.ts';
+import { ApiError, errorMessage, isNotFound, isUnavailable, getMe, login, request } from '../src/api.ts';
 import { clearSession, getSession, saveSession } from '../src/session.ts';
 import { aneSession, stubFetch } from './helpers.ts';
 
@@ -76,7 +76,20 @@ describe('api', () => {
 
     const err = await getMe().catch((e: unknown) => e);
     expect(err).toMatchObject({ status: 0, code: 'NETWORK_ERROR' });
-    expect(errorMessage(err)).toContain('No se ha podido conectar');
+    expect(errorMessage(err)).toContain('El servicio no está disponible ahora mismo');
+  });
+
+  it('tells a service that is down or restarting from a real "not found"', () => {
+    for (const status of [0, 502, 503, 504]) {
+      const err = new ApiError(status, status ? 'SERVICE_UNAVAILABLE' : 'NETWORK_ERROR', 'x');
+      expect(isUnavailable(err)).toBe(true);
+      expect(isNotFound(err)).toBe(false);
+      expect(errorMessage(err)).toContain('El servicio no está disponible ahora mismo');
+    }
+    expect(errorMessage(new ApiError(502, 'BAD_GATEWAY', 'x'))).toContain('El servicio no está disponible ahora mismo');
+    expect(isNotFound(new ApiError(404, 'NOT_FOUND', 'x'))).toBe(true);
+    expect(isNotFound(new ApiError(404, 'HTTP_ERROR', 'x'))).toBe(false); // e.g. an HTML 404 page
+    expect(isUnavailable(new ApiError(404, 'NOT_FOUND', 'x'))).toBe(false);
   });
 
   it('has a generic message for unknown errors', () => {

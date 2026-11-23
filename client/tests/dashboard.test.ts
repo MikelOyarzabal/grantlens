@@ -264,6 +264,7 @@ describe('Mis ayudas', () => {
     stubApi(api);
     await open();
     expect(root.querySelector('[role="alert"]')!.textContent).toContain('No se han podido cargar');
+    expect(root.querySelector('[role="alert"]')!.textContent).toContain('El servicio no está disponible ahora mismo');
     api.fail = undefined;
     root.querySelector<HTMLButtonElement>('[data-retry]')!.click();
     await settle();

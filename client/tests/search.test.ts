@@ -159,6 +159,13 @@ describe('search view', () => {
     expect(root.querySelectorAll('.grant-card')).toHaveLength(2);
   });
 
+  it('says the service is unavailable when the gateway answers 503', async () => {
+    stubSearch(() => new Error('search-service is not available'));
+    await open('/?q=becas');
+    expect(root.querySelector('[role="alert"]')!.textContent).toContain('El servicio no está disponible ahora mismo');
+    expect(root.querySelector('[data-retry]')!.textContent).toBe('Reintentar');
+  });
+
   it('shows more results in place, and moves the focus to the first new one', async () => {
     const fetchMock = stubSearch((url) => Number(url.searchParams.get('limit')));
     await open('/?q=becas');

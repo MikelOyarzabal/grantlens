@@ -214,6 +214,24 @@ describe('a service that is down', () => {
   });
 });
 
+describe('a service that is restarting', () => {
+  it('answers 503, never 404, when the service closes the connection without answering', async () => {
+    // What a container being stopped or recreated does to a request in flight.
+    const dropping = http.createServer((req, res) => req.socket.destroy());
+    await new Promise((resolve) => dropping.listen(0, '127.0.0.1', resolve));
+    const app = await buildApp({
+      services: { 'users-service': urlOf(users), 'search-service': `http://127.0.0.1:${dropping.address().port}` },
+      jwtSecret: SECRET,
+    });
+    const res = await app.inject({ method: 'GET', url: '/api/grants/942109' });
+    await app.close();
+    dropping.close();
+
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error.code).toBe('SERVICE_UNAVAILABLE');
+  });
+});
+
 describe('rate limit', () => {
   it('limits /api/auth more strictly than the other routes', async () => {
     const app = await gateway({ rateLimit: { max: 5, timeWindow: '1 minute' }, authRateLimit: { max: 2, timeWindow: '1 minute' } });

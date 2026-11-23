@@ -24,10 +24,22 @@ const MESSAGES: Record<string, string> = {
   UNAUTHORIZED: 'Tu sesión ha caducado. Vuelve a entrar.',
   RATE_LIMITED: 'Demasiados intentos seguidos. Espera un minuto y vuelve a probar.',
   SERVICE_UNAVAILABLE: 'El servicio no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.',
-  NETWORK_ERROR: 'No se ha podido conectar con GrantLens. Comprueba tu conexión.',
 };
 
+// The gateway could not reach a service (502/503/504: stopped, or restarting after an
+// update), or the browser could not reach the gateway (status 0). Worth trying again soon.
+export function isUnavailable(err: unknown): boolean {
+  return err instanceof ApiError && [0, 502, 503, 504].includes(err.status);
+}
+
+// Only a real 404 NOT_FOUND answer means that something does not exist. Any other failure
+// (a service restarting, the network) must not be shown as "not found".
+export function isNotFound(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404 && err.code === 'NOT_FOUND';
+}
+
 export function errorMessage(err: unknown): string {
+  if (isUnavailable(err)) return MESSAGES.SERVICE_UNAVAILABLE;
   if (err instanceof ApiError) return MESSAGES[err.code] ?? 'Ha ocurrido un error inesperado.';
   return 'Ha ocurrido un error inesperado.';
 }

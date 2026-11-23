@@ -5,6 +5,7 @@ import {
   deleteFavorite,
   errorMessage,
   getGrant,
+  isNotFound,
   listFavorites,
   saveFavorite,
   type Favorite,
@@ -282,26 +283,45 @@ async function setUpSaveButton(slot: HTMLElement, grant: GrantDetail): Promise<v
   });
 }
 
-export async function detailView(root: HTMLElement, { params }: ViewContext): Promise<void> {
+// A BDNS code is a number (the API answers 422 to anything else): checked here, so a
+// mistyped link is "not found" without asking the API.
+const BDNS_CODE = /^\d{1,10}$/;
+
+function showNotFound(root: HTMLElement): void {
+  document.title = 'Convocatoria no encontrada · GrantLens';
+  root.innerHTML = `${backLink()}${emptyState({
+    title: 'Convocatoria no encontrada',
+    text: 'No hay ninguna convocatoria con ese código. Puede que el enlace esté mal o que la convocatoria ya no esté en GrantLens.',
+    actionsHtml: '<a class="button" href="/">Ir a la búsqueda</a>',
+    headingLevel: 1,
+  })}`;
+}
+
+export async function detailView(root: HTMLElement, context: ViewContext): Promise<void> {
+  const { code } = context.params;
+  if (!BDNS_CODE.test(code)) return showNotFound(root);
+
   root.innerHTML = loadingState('Cargando la convocatoria…');
   let grant: GrantDetail;
   try {
-    grant = await getGrant(params.code);
+    grant = await getGrant(code);
   } catch (err) {
-    document.title = 'Convocatoria no encontrada · GrantLens';
-    const missing = err instanceof ApiError && (err.status === 404 || err.status === 422);
-    root.innerHTML = missing
-      ? `${backLink()}${emptyState({
-          title: 'Convocatoria no encontrada',
-          text: 'No hay ninguna convocatoria con ese código. Puede que el enlace esté mal o que la convocatoria ya no esté en GrantLens.',
-          actionsHtml: '<a class="button" href="/">Ir a la búsqueda</a>',
-          headingLevel: 1,
-        })}`
-      : `${backLink()}${errorState({
-          title: 'No se ha podido cargar la convocatoria',
-          text: errorMessage(err),
-          headingLevel: 1,
-        })}`;
+    // "Not found" only for a real 404 NOT_FOUND. A service that is restarting (503) or a
+    // network error is not a missing grant: say so, and offer to try again.
+    if (isNotFound(err)) return showNotFound(root);
+    document.title = 'No se ha podido cargar la convocatoria · GrantLens';
+    root.innerHTML = `${backLink()}${errorState({
+      title: 'No se ha podido cargar la convocatoria',
+      text: errorMessage(err),
+      headingLevel: 1,
+      actionsHtml: '<button class="button" type="button" data-retry>Reintentar</button>',
+    })}`;
+    root.querySelector('[data-retry]')!.addEventListener('click', () => {
+      // The retry button goes away: give the focus back to <main>, so the title gets it
+      // when the grant loads (below), as after a navigation.
+      root.closest<HTMLElement>('main')?.focus();
+      void detailView(root, context);
+    });
     return;
   }
 
