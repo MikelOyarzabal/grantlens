@@ -15,6 +15,8 @@ export async function buildApp({
   jwtExpiresIn = '7d',
   bcryptRounds = 12,
   logger = false,
+  searchUrl = 'http://search-service:8000', // for "Comprobar ahora" (POST /alerts/check)
+  fetchImpl = fetch,
 } = {}) {
   const app = Fastify({ logger });
 
@@ -47,7 +49,7 @@ export async function buildApp({
   // Protected routes: each plugin checks the X-User-Id header set by the gateway.
   await app.register(meRoutes, { db });
   await app.register(favoritesRoutes, { db });
-  await app.register(alertsRoutes, { db });
+  await app.register(alertsRoutes, { db, searchUrl, fetchImpl });
 
   // OpenAPI spec, read later by the gateway to build /api/docs.
   app.get('/openapi.json', { schema: { hide: true } }, async () => app.swagger());

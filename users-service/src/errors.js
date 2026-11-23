@@ -47,6 +47,11 @@ export function registerErrorHandlers(app) {
       return reply.status(422).send(body('VALIDATION_ERROR', err.message));
     }
     const status = err.statusCode ?? 500;
+    // 503 SERVICE_UNAVAILABLE is ours on purpose ("Comprobar ahora" with search-service down):
+    // it is passed on, so the client offers to try again. Any other 5xx is hidden.
+    if (status === 503 && err.code === 'SERVICE_UNAVAILABLE') {
+      return reply.status(503).send(body(err.code, err.message));
+    }
     if (status >= 500) {
       request.log.error(err);
       return reply.status(500).send(body('INTERNAL_ERROR', 'Unexpected error'));

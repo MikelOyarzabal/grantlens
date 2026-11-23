@@ -1,5 +1,6 @@
-// View /mis-ayudas (task 2.7, logged-in users only): the saved grants with their status
-// and notes, and the deadlines of the next 30 days. Everything shown comes from the copy
+// View /mis-ayudas (task 2.7, logged-in users only): the new grants found by the user's
+// alerts (task 3.3, views/alerts.ts), the saved grants with their status and notes, the
+// deadlines of the next 30 days, and the alerts themselves. Everything shown comes from the copy
 // kept by users-service (title_snapshot, deadline_snapshot), so a grant that is no longer
 // in grants-db still appears.
 import {
@@ -15,6 +16,7 @@ import { escapeHtml } from '../dom.ts';
 import type { ViewContext } from '../router.ts';
 import { getSession } from '../session.ts';
 import { emptyState, errorState, formatDate, loadingState } from '../ui.ts';
+import { showAlerts, showNews } from './alerts.ts';
 import { statusMessenger } from './detail.ts';
 
 export const FAVORITE_STATUSES: Record<FavoriteStatus, string> = {
@@ -166,11 +168,20 @@ export async function dashboardView(root: HTMLElement, { query }: ViewContext): 
       <p>${name ? `Hola, ${escapeHtml(name)}. ` : ''}Las convocatorias que has guardado, sus plazos y en qué punto estás con cada una.</p>
     </header>
     <p class="visually-hidden" role="status" data-announcer></p>
-    <div class="dashboard-body">${loadingState('Cargando tus convocatorias…')}</div>`;
+    <section class="dashboard-section" aria-labelledby="news-title" data-news>${loadingState('Cargando las novedades…')}</section>
+    <div class="dashboard-body">${loadingState('Cargando tus convocatorias…')}</div>
+    <section class="dashboard-section" aria-labelledby="alerts-title" data-alerts></section>`;
   const body = root.querySelector<HTMLElement>('.dashboard-body')!;
+  const news = root.querySelector<HTMLElement>('[data-news]')!;
+  const alerts = root.querySelector<HTMLElement>('[data-alerts]')!;
   const say = statusMessenger(root.querySelector<HTMLElement>('[data-announcer]')!);
   const initialFilter = query.get('estado');
-  await load(body, say, isFavoriteStatus(initialFilter) ? initialFilter : '');
+  // Saved grants and alerts load at the same time; each part shows its own error.
+  const drawNews = (list: unknown[]) => showNews(news, say, list.length > 0);
+  await Promise.all([
+    load(body, say, isFavoriteStatus(initialFilter) ? initialFilter : ''),
+    showAlerts(alerts, say, drawNews).then((list) => drawNews(list ?? [])),
+  ]);
 }
 
 async function load(body: HTMLElement, say: (m: string) => void, filter: FavoriteStatus | ''): Promise<void> {

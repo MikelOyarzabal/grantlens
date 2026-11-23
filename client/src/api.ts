@@ -24,6 +24,7 @@ const MESSAGES: Record<string, string> = {
   UNAUTHORIZED: 'Tu sesión ha caducado. Vuelve a entrar.',
   RATE_LIMITED: 'Demasiados intentos seguidos. Espera un minuto y vuelve a probar.',
   SERVICE_UNAVAILABLE: 'El servicio no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.',
+  CHECK_IN_PROGRESS: 'Ya se están comprobando las alertas. Inténtalo de nuevo en un minuto.',
 };
 
 // The gateway could not reach a service (502/503/504: stopped, or restarting after an
@@ -227,4 +228,68 @@ export function restoreFavorite(favorite: Favorite): Promise<Favorite> {
     status: favorite.status,
     notes: favorite.notes,
   });
+}
+
+// --- Alerts (task 3.3, users-service) ---
+
+export type AlertFrequency = 'daily' | 'weekly';
+
+export interface AlertFilters {
+  region?: string;
+  beneficiary?: string;
+}
+
+export interface Alert {
+  id: string;
+  query_text: string;
+  filters: AlertFilters;
+  frequency: AlertFrequency;
+  last_sent_at: string | null;
+  last_checked_at: string | null;
+  created_at: string;
+}
+
+// A new grant found by an alert.
+export interface AlertMatch {
+  id: string;
+  alert_id: string;
+  query_text: string;
+  grant_id: string; // BDNS code
+  title_snapshot: string;
+  deadline_snapshot: string | null;
+  matched_at: string;
+  seen_at: string | null;
+}
+
+export async function listAlerts(): Promise<Alert[]> {
+  return (await request<{ alerts: Alert[] }>('GET', '/alerts')).alerts;
+}
+
+export function createAlert(query_text: string, filters: AlertFilters, frequency: AlertFrequency = 'weekly'): Promise<Alert> {
+  return request<Alert>('POST', '/alerts', { query_text, filters, frequency });
+}
+
+export function updateAlert(id: string, frequency: AlertFrequency): Promise<Alert> {
+  return request<Alert>('PATCH', `/alerts/${encodeURIComponent(id)}`, { frequency });
+}
+
+export function deleteAlert(id: string): Promise<void> {
+  return request<void>('DELETE', `/alerts/${encodeURIComponent(id)}`);
+}
+
+export async function listAlertMatches(onlyUnseen = true): Promise<AlertMatch[]> {
+  return (await request<{ matches: AlertMatch[] }>('GET', `/alerts/matches?unseen=${onlyUnseen}`)).matches;
+}
+
+export async function unseenMatchCount(): Promise<number> {
+  return (await request<{ unseen: number }>('GET', '/alerts/matches/count')).unseen;
+}
+
+export function markMatchSeen(id: string, seen = true): Promise<AlertMatch> {
+  return request<AlertMatch>('PATCH', `/alerts/matches/${encodeURIComponent(id)}`, { seen });
+}
+
+// "Comprobar ahora": runs the user's alerts at once, instead of waiting for the daily job.
+export function checkAlertsNow(): Promise<{ checked: number; new_matches: number }> {
+  return request('POST', '/alerts/check');
 }

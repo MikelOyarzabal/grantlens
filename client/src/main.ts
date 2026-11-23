@@ -1,5 +1,6 @@
 // Entry point of the SPA: the pages of the app and the session part of the header.
 import './style.css';
+import { BADGE_REFRESH_MS, refreshAlertBadge } from './alert-badge.ts';
 import { navigate, startRouter, type Route } from './router.ts';
 import { clearSession, getSession, onSessionChange } from './session.ts';
 import { dashboardView } from './views/dashboard.ts';
@@ -66,6 +67,13 @@ function renderSessionNav(container: HTMLElement): void {
 const sessionNav = document.querySelector<HTMLElement>('#session-nav')!;
 renderSessionNav(sessionNav);
 // Login, logout, or a token the gateway refused (api.ts ends the session on a 401).
-onSessionChange(() => renderSessionNav(sessionNav));
+onSessionChange(() => {
+  renderSessionNav(sessionNav);
+  void refreshAlertBadge();
+});
+
+// Counter of new alert matches next to "Mis ayudas" (task 3.3).
+void refreshAlertBadge();
+setInterval(() => void refreshAlertBadge(), BADGE_REFRESH_MS);
 
 void startRouter({ routes, root: document.querySelector<HTMLElement>('#app')!, notFound });

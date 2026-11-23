@@ -145,7 +145,9 @@ describe('OpenAPI', () => {
     expect(Object.keys(paths['/favorites'])).toEqual(['get', 'post']);
     expect(Object.keys(paths['/favorites/{id}'])).toEqual(['patch', 'delete']);
     expect(Object.keys(paths['/alerts'])).toEqual(['get', 'post']);
-    expect(Object.keys(paths['/alerts/{id}'])).toEqual(['delete']);
+    expect(Object.keys(paths['/alerts/{id}'])).toEqual(['patch', 'delete']);
+    expect(Object.keys(paths['/alerts/matches'])).toEqual(['get']);
+    expect(Object.keys(paths['/alerts/check'])).toEqual(['post']);
     const header = paths['/favorites'].post.parameters.find((p) => p.in === 'header');
     expect(header).toMatchObject({ name: 'x-user-id', required: true });
   });

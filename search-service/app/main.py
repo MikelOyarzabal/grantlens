@@ -10,7 +10,7 @@ from fastapi.routing import APIRoute
 from starlette.exceptions import HTTPException
 
 from app import search
-from app.routes import grants, health
+from app.routes import grants, health, internal
 from common.migrate import run_migrations
 
 logging.basicConfig(level=logging.INFO)
@@ -41,6 +41,7 @@ Every error has the same format in all GrantLens services:
 TAGS = [
     {"name": "grants", "description": "Search grants and read their details."},
     {"name": "health", "description": "Service status, used by the gateway's `/api/health`."},
+    {"name": "internal", "description": "For other services only (users-service runs the alerts); not published by the gateway."},
 ]
 
 
@@ -60,6 +61,7 @@ app = FastAPI(
 
 app.include_router(grants.router)
 app.include_router(health.router)
+app.include_router(internal.router)
 
 
 # ---------- errors: { "error": { "code": ..., "message": ... } } in every service ----------

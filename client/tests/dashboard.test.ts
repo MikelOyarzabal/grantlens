@@ -45,6 +45,8 @@ function stubApi(api: Api) {
       const path = url.replace(/^\/api/, '');
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ method, path, body });
+      if (path === '/alerts' && method === 'GET') return json(200, { alerts: [] });
+      if (path.startsWith('/alerts/matches') && method === 'GET') return json(200, { matches: [] });
       if (path === '/favorites' && method === 'GET') {
         return api.fail === 'list' ? down() : json(200, { favorites: api.favorites });
       }

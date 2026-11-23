@@ -36,6 +36,20 @@ def cancelled_codes(conn: psycopg.Connection) -> list[str]:
     return [row["bdns_code"] for row in rows]
 
 
+# Grants an alert can report (task 3.3): first loaded, or with their indexed text changed, after
+# `since` (see grants-db/migrations/008_alert_times.sql); neither cancelled nor closed.
+NEW_CODES_SQL = """
+SELECT bdns_code FROM grants
+WHERE GREATEST(first_seen_at, COALESCE(indexed_at, first_seen_at)) > %s
+  AND status <> 'cancelled'
+  AND (deadline IS NULL OR deadline >= current_date)
+"""
+
+
+def new_codes(conn: psycopg.Connection, since) -> list[str]:
+    return [row["bdns_code"] for row in conn.execute(NEW_CODES_SQL, (since,)).fetchall()]
+
+
 def load_grants(conn: psycopg.Connection, codes: list[str]) -> dict[str, dict]:
     """Search metadata of the given grants, keyed by bdns_code (missing codes are left out)."""
     if not codes:

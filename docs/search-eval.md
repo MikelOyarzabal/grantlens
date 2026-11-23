@@ -244,6 +244,51 @@ columns. For Q2–Q10 it is the same top 5 as in the first evaluation.
   rank higher. Example: a social-welfare call for associations in Q5.
 - Q7 shows the limit: no search can find grants that are not in the data.
 
+## Minimum score for alerts (task 3.3, 23 Nov)
+
+`POST /internal/match` (search-service) runs an alert among the new grants and only returns those
+with a score of at least **0.55** (`MATCH_MIN_SCORE`, default in `app/routes/internal.py`). An
+alert notifies the user, so it should rather miss a weak match than report nonsense. The public
+search (`/grants/search`) still has no minimum (see the note in PLAN.md for 3.6 / 4.2).
+
+**How it was chosen.** `search_eval.py --calibrate` (same script, data of 22 Nov, 1,893 grants
+with text) prints the score of each top-5 hit of the 10 test queries, marking with `*` the hits
+the SQL check also finds (a stand-in for "relevant"), and the best score of 6 queries that no
+grant should answer:
+
+    Get-Content -Raw search-service/scripts/search_eval.py | docker compose exec -T -e PYTHONIOENCODING=utf-8 search-service python - --calibrate
+
+| Query with no grant to find | Best score |
+| --- | --- |
+| xqzwv plutonio marciano | 0.404 |
+| asdf qwerty zxcv | 0.501 |
+| receta de tortilla de patatas con cebolla | 0.479 |
+| cómo cambiar la rueda de una bicicleta | 0.501 |
+| letra de una canción de amor | 0.437 |
+| resultados de la liga de fútbol de ayer | 0.649 |
+
+| Minimum | Good hits kept (of 38) | Test queries with at least one | Off-topic queries that pass |
+| --- | --- | --- | --- |
+| 0.45 | 38 | 10 | 4 |
+| 0.50 | 35 | 10 | 3 |
+| 0.52 | 35 | 10 | 1 (football) |
+| **0.55** | **34** | **10** | **1 (football)** |
+| 0.60 | 31 | 8 | 1 (football) |
+
+- **0.55** leaves every nonsense query out with a margin of 0.05 over the highest one (0.501), and
+  every test query keeps at least one relevant grant. 0.52 keeps one more hit (Q6) but the margin
+  is only 0.02; 0.60 loses Q1 and Q6 altogether.
+- The hits lost are those of Q6 ("quiero montar mi propio negocio como autónomo": 0.459, 0.454,
+  0.450, 0.524), the first-person query of finding 2. An alert saved from that search reports only
+  its two best new grants.
+- The football query is not nonsense: it finds sports grants for clubs and athletes (0.65), which
+  are related. No minimum separates it from the real queries (Q6 scores lower).
+- Checked live in Docker: "becas para estudiantes universitarios" since 15 Nov → 20 matches
+  (0.70–0.76); "xqzwv plutonio marciano" → none.
+
+To check the minimum again after changing the embedding model or the data, run the same command:
+the right value depends on the model.
+
 ## Next evaluation (task 4.2)
 
 Repeat the same 10 queries with the same script after the changes of phases 2 and 3.

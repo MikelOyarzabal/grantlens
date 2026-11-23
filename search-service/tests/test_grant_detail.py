@@ -113,7 +113,7 @@ def spec():
 
 def test_operation_ids_are_short(spec):
     ids = {op["operationId"] for path in spec["paths"].values() for op in path.values()}
-    assert ids == {"search_grants", "get_grant", "health"}
+    assert ids == {"search_grants", "get_grant", "health", "match"}
 
 
 def test_every_error_response_uses_the_common_format(spec):
@@ -130,4 +130,4 @@ def test_fastapi_default_validation_schemas_are_not_used(spec):
 
 
 def test_tags_have_descriptions(spec):
-    assert {t["name"] for t in spec["tags"]} == {"grants", "health"}
+    assert {t["name"] for t in spec["tags"]} == {"grants", "health", "internal"}

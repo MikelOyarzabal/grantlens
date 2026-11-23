@@ -30,6 +30,35 @@ class SearchResponse(BaseModel):
     results: list[SearchResult]
 
 
+class AlertFilters(BaseModel):
+    """The filters an alert keeps: the same as /grants/search."""
+
+    region: Region | None = None
+    beneficiary: BeneficiaryType | None = None
+
+
+class MatchRequest(BaseModel):
+    query_text: str = Field(min_length=2, max_length=500, examples=["becas Erasmus para máster"])
+    filters: AlertFilters = AlertFilters()
+    since: datetime = Field(description="Only grants first loaded, or whose text changed, after this moment")
+    limit: int = Field(default=20, ge=1, le=50)
+
+
+class Match(BaseModel):
+    bdns_code: str
+    title: str
+    issuing_body: str | None
+    region: Region | None
+    deadline: date | None
+    status: GrantStatus = Field(description="'open' or 'unknown': closed and cancelled grants are never matched")
+    score: float
+
+
+class MatchResponse(BaseModel):
+    min_score: float = Field(description="Matches score at least this (MATCH_MIN_SCORE)")
+    matches: list[Match]
+
+
 class GrantDetail(BaseModel):
     """One grant with everything the detail view shows."""
 

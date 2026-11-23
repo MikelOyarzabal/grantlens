@@ -10,11 +10,15 @@ The SQL check only tells whether relevant data exists; the relevance of each hit
 
 Run it inside the search-service container (it needs GRANTS_DB_URL and the API on port 8000):
     Get-Content -Raw search-service/scripts/search_eval.py | docker compose exec -T -e PYTHONIOENCODING=utf-8 search-service python -
+
+With --calibrate (after the "-") it prints the scores used to choose the minimum score of
+/internal/match (task 3.3) instead.
 """
 
 import json
 import os
 import re
+import sys
 import urllib.parse
 import urllib.request
 
@@ -67,8 +71,61 @@ def search(query: str, params: dict) -> list[dict]:
         return json.load(response)["results"]
 
 
+# Queries that no grant should answer (task 3.3): the minimum score of /internal/match must
+# leave all of them with no result.
+NONSENSE = [
+    "xqzwv plutonio marciano",
+    "asdf qwerty zxcv",
+    "receta de tortilla de patatas con cebolla",
+    "resultados de la liga de fútbol de ayer",
+    "cómo cambiar la rueda de una bicicleta",
+    "letra de una canción de amor",
+]
+
+
+def calibrate(conn: psycopg.Connection) -> None:
+    """Scores of the hits the SQL check also finds (good hits) against the best score of
+    each nonsense query, to choose the minimum score of /internal/match (task 3.3)."""
+    worst_nonsense = 0.0
+    nonsense_best: list[tuple[str, float]] = []
+    print("\n=== Nonsense queries: best score")
+    for query in NONSENSE:
+        hits = search(query, {})
+        best = hits[0]["score"] if hits else 0.0
+        worst_nonsense = max(worst_nonsense, best)
+        nonsense_best.append((query, best))
+        print(f"   {best:.3f}  {query}")
+
+    print("\n=== Test queries: score of each top-5 hit (* = also found by the SQL check)")
+    good_scores = []
+    for qid, query, params, regex in QUERIES:
+        rows = conn.execute(
+            SQL, {"re": regex, "region": params.get("region"), "benef": params.get("beneficiary")}
+        ).fetchall()
+        candidates = {r[0] for r in rows}
+        marks = []
+        for hit in search(query, params):
+            good = hit["bdns_code"] in candidates
+            marks.append(f"{hit['score']:.3f}{'*' if good else ' '}")
+            if good:
+                good_scores.append((hit["score"], qid))
+        print(f"   Q{qid:<2} {'  '.join(marks)}")
+
+    print(f"\nBest nonsense score: {worst_nonsense:.3f}")
+    for threshold in (0.45, 0.50, 0.52, 0.55, 0.60):
+        kept = [s for s, _ in good_scores if s >= threshold]
+        queries = {q for s, q in good_scores if s >= threshold}
+        passing = [q for q, b in nonsense_best if b >= threshold]
+        flag = f"  <- passes: {passing}" if passing else ""
+        print(f"   min {threshold:.2f}: keeps {len(kept)}/{len(good_scores)} good hits, "
+              f"{len(queries)} queries with at least one{flag}")
+
+
 def main() -> None:
     with psycopg.connect(os.environ["GRANTS_DB_URL"]) as conn:
+        if "--calibrate" in sys.argv:
+            calibrate(conn)
+            return
         for qid, query, params, regex in QUERIES:
             rows = conn.execute(
                 SQL, {"re": regex, "region": params.get("region"), "benef": params.get("beneficiary")}

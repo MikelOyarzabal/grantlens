@@ -38,6 +38,7 @@ class Filters:
     beneficiary: str | None = None
     deadline_after: date | None = None
     exclude_codes: list[str] = field(default_factory=list)  # bdns_codes never to return
+    only_codes: list[str] | None = None  # if set, search only among these (alerts: the new grants)
 
 
 @dataclass
@@ -91,6 +92,8 @@ def build_filter(filters: Filters) -> qm.Filter | None:
                 ]
             )
         )
+    if filters.only_codes is not None:
+        must.append(qm.FieldCondition(key="grant_id", match=qm.MatchAny(any=filters.only_codes)))
     must_not: list[qm.Condition] = []
     if filters.exclude_codes:
         must_not.append(qm.FieldCondition(key="grant_id", match=qm.MatchAny(any=filters.exclude_codes)))

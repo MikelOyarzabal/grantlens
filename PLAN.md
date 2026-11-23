@@ -162,7 +162,21 @@ CREATE TABLE alerts (
   filters      JSONB NOT NULL DEFAULT '{}',
   frequency    TEXT NOT NULL DEFAULT 'weekly' CHECK (frequency IN ('daily','weekly')),
   last_sent_at TIMESTAMPTZ,
+  last_checked_at TIMESTAMPTZ,        -- 002: inicio de su última comprobación (tarea 3.3)
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 002 (tarea 3.3): convocatorias nuevas encontradas por cada alerta
+CREATE TABLE alert_matches (
+  id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  alert_id          UUID NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+  grant_id          TEXT NOT NULL,    -- bdns_code, sin foreign key (otro servicio)
+  title_snapshot    TEXT NOT NULL,
+  deadline_snapshot DATE,
+  score             REAL,
+  matched_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  seen_at           TIMESTAMPTZ,      -- NULL hasta que se marca como vista
+  UNIQUE (alert_id, grant_id)
 );
 ```
 
@@ -198,6 +212,8 @@ CREATE TABLE grants (
   ai_summary_status  TEXT             -- 007: 'ok' o 'needs_review' (importes o fechas que no están en el texto)
                      CHECK (ai_summary_status IN ('ok','needs_review')),
   ai_summary_review  TEXT,            -- 007: resumen rechazado y motivo, para revisarlo a mano
+  first_seen_at      TIMESTAMPTZ NOT NULL DEFAULT now(),  -- 008: primera carga (las anteriores: fechaRecepcion de la BDNS)
+  indexed_at         TIMESTAMPTZ,      -- 008: último cambio del texto indexado en Qdrant (chunk_embed.py)
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX ON grants (deadline);
@@ -216,7 +232,7 @@ CREATE TABLE ingest_runs (
 );
 ```
 
-- Las columnas marcadas con `002` las añade la migración `grants-db/migrations/002_deadline_status.sql`, y las marcadas con `003`, `003_text_source.sql`. La `004_cancelled_status.sql` añade el valor `cancelled` a `status`, la `005_ingest_runs.sql`, la tabla `ingest_runs`, la `006_pdf_text.sql`, `pdf_text` y `pdf_checked_at`, y la `007_ai_summary_review.sql`, `ai_summary_status` y `ai_summary_review`.
+- Las columnas marcadas con `002` las añade la migración `grants-db/migrations/002_deadline_status.sql`, y las marcadas con `003`, `003_text_source.sql`. La `004_cancelled_status.sql` añade el valor `cancelled` a `status`, la `005_ingest_runs.sql`, la tabla `ingest_runs`, la `006_pdf_text.sql`, `pdf_text` y `pdf_checked_at`, la `007_ai_summary_review.sql`, `ai_summary_status` y `ai_summary_review`, y la `008_alert_times.sql`, `first_seen_at` e `indexed_at` (para saber qué es nuevo para una alerta: `updated_at` cambia en cada carga nocturna).
 - `text_source` dice qué texto se embebió: `extract` (el extracto oficial), `pdf` (el texto del PDF de la convocatoria, cuando no hay extracto; tarea 1.9) o `fields` (título + campos estructurados, cuando no hay ninguno de los dos). Si el extracto llega después, gana al PDF y se reindexa. Lo escribe `chunk_embed.py` junto con `text_hash`. **La tarea 3.1 solo generará resumen IA cuando `text_source` sea `extract` o `pdf`**: con solo los campos estructurados no hay texto suficiente para un resumen fiable.
 - `status` se calcula a partir de `deadline`: `open` si `deadline >= hoy`, `closed` si `deadline < hoy`, `unknown` si no hay `deadline`. Se recalcula en cada ejecución de la ingesta, porque una convocatoria abierta se cierra sola con el paso de los días.
 - `cancelled` (añadido el 15 nov): la BDNS no tiene un campo de anulación. `normalize.py` marca como anulada una convocatoria si su título dice `ANULADA`/`ANULADO` (o `ANUL·LADA`) o si uno de sus anuncios "deja sin efecto" o "anula" la convocatoria. Solo se miran los títulos, porque el texto de los extractos dice cosas como "siendo anuladas las restantes [solicitudes]". El recálculo diario nunca cambia una `cancelled`. Para volver a mapear lo ya cargado sin llamar a la BDNS: `python -m worker.normalize --from-db`.
@@ -247,7 +263,11 @@ CREATE TABLE ingest_runs (
 | `/api/favorites` | GET, POST | Sí | users-service (guardadas) |
 | `/api/favorites/{id}` | PATCH, DELETE | Sí | users-service |
 | `/api/alerts` | GET, POST | Sí | users-service |
-| `/api/alerts/{id}` | DELETE | Sí | users-service |
+| `/api/alerts/{id}` | PATCH, DELETE | Sí | users-service (PATCH: frecuencia) |
+| `/api/alerts/matches?unseen=` | GET | Sí | users-service (novedades de las alertas) |
+| `/api/alerts/matches/count` | GET | Sí | users-service (contador de la cabecera) |
+| `/api/alerts/matches/{id}` | PATCH | Sí | users-service (marcar como vista) |
+| `/api/alerts/check` | POST | Sí | users-service ("Comprobar ahora", para la demo) |
 | `/api/grants/search?q=&region=&beneficiary=&deadline_after=&include_closed=&limit=` | GET | No | search-service |
 | `/api/grants/{bdns_code}` | GET | No | search-service (detalle + resumen IA) |
 | `/api/assistant/chat` | POST | Sí | search-service (**opcional**, RAG) |
@@ -259,7 +279,8 @@ CREATE TABLE ingest_runs (
 **Rutas protegidas de users-service** (tarea 2.2). No ven el JWT: el gateway lo comprueba y manda el id en `X-User-Id`; sin esa cabecera (o si no es un uuid) responden 401 `UNAUTHORIZED`. Cada consulta filtra por ese id, así que un usuario nunca ve ni cambia filas de otro (404).
 - `GET /me` devuelve `{ id, email, name, created_at, profile: { region, beneficiary_type, age_range, interests, language } }`. `PATCH /me` cambia solo los campos enviados (`name` y los del perfil; los del perfil se borran con `null`). Valores: `region` = una de las 19 comunidades o `España` (los mismos de grants-db, para usarla como filtro de búsqueda); `beneficiary_type` = `persona_fisica`, `asociacion`, `pyme_autonomo` o `gran_empresa`; `age_range` = `under_18`, `18_25`, `26_35`, `36_50`, `51_65` u `over_65`; `language` = `es`, `eu` o `en`; hasta 20 `interests`.
 - `GET /favorites` → `{ favorites: [...] }`, primero el plazo más cercano y al final las que no tienen fecha. `POST /favorites` con `grant_id` (código BDNS), `title_snapshot` y, si se quiere, `deadline_snapshot`, `status` y `notes`: la copia del título y el plazo la manda el cliente, que ya los muestra; 409 `ALREADY_SAVED` si ya está guardada. `PATCH /favorites/{id}` cambia `status` y `notes`; `DELETE` responde 204.
-- `GET /alerts` → `{ alerts: [...] }`, la más nueva primero. `POST /alerts` con `query_text` (2–500 caracteres), `filters` (`region`, `beneficiary`, los mismos que `/grants/search`) y `frequency` (`weekly` por defecto). `DELETE /alerts/{id}` responde 204.
+- `GET /alerts` → `{ alerts: [...] }`, la más nueva primero. `POST /alerts` con `query_text` (2–500 caracteres), `filters` (`region`, `beneficiary`, los mismos que `/grants/search`) y `frequency` (`weekly` por defecto). `DELETE /alerts/{id}` responde 204 (y borra sus coincidencias).
+- **Alertas, tarea 3.3.** `PATCH /alerts/{id}` cambia `frequency`. `GET /alerts/matches?unseen=true` → `{ matches: [...] }` (convocatoria, copia del título y del plazo, y la consulta de la alerta; las más nuevas primero y, en una misma comprobación, por puntuación), `GET /alerts/matches/count` → `{ unseen }`, `PATCH /alerts/matches/{id}` con `{ seen: true|false }`. `POST /alerts/check` comprueba ya todas las alertas del usuario → `{ checked, new_matches }`; 409 `CHECK_IN_PROGRESS` si hay otra comprobación en marcha y 503 `SERVICE_UNAVAILABLE` si search-service no responde. **El job** (`users-service/src/alerts-job.js`) usa el mismo patrón que la ingesta: una comprobación 60 s después de arrancar y luego cada 15 minutos, que ejecuta las alertas que tocan (diarias: comprobadas hace 24 h o más; semanales: 7 días). Llama a `/internal/match` con `since = last_checked_at` (la primera vez, 7 días antes de crear la alerta) y guarda las nuevas en `alert_matches` (`UNIQUE (alert_id, grant_id)`: nunca dos veces). Nunca dos a la vez: *advisory lock* de PostgreSQL en users-db (también frente a "Comprobar ahora") y una marca en el proceso. Si search-service no responde, se para y las alertas siguen pendientes para la próxima comprobación.
 - Una petición sin cuerpo no debe llevar `Content-Type: application/json` (Fastify responde 400): a tener en cuenta en `api.ts` (2.4).
 
 **Gateway** (tarea 2.3). Una tabla de rutas (`gateway/src/routes.js`) reenvía `/api/auth`, `/api/me`, `/api/favorites` y `/api/alerts` a users-service y `/api/grants` a search-service, quitando el `/api`. Lo que no está en la tabla (los `/health`, `/openapi.json` e `/internal/...` de los servicios) no se puede alcanzar desde fuera, tampoco con `..` en la ruta (400).
@@ -291,7 +312,7 @@ Las convocatorias `cancelled` **no se devuelven nunca**. Los parámetros no vál
 
 | Ruta | Servicio | Uso |
 | --- | --- | --- |
-| `POST /internal/match` | search-service | users-service envía `query_text` + `filters` de una alerta y recibe convocatorias nuevas |
+| `POST /internal/match` | search-service | users-service envía `query_text`, `filters` y `since` de una alerta y recibe las convocatorias cargadas, o con su texto cambiado, después de `since` (`GREATEST(first_seen_at, indexed_at)`), sin cerradas ni anuladas y con puntuación ≥ `MATCH_MIN_SCORE` (0,55; calibrado en `docs/search-eval.md`). El gateway no la publica (404) |
 | `GET /internal/grants?codes=a,b,c` | search-service | Detalles en lote para la lista de guardados |
 
 ### Formato de respuesta de búsqueda
@@ -487,7 +508,7 @@ INGEST_UPDATE_DAYS=14          # en las cargas nocturnas: últimos N días (reco
 
 **Hecho cuando:** las convocatorias muestran su resumen IA y una alerta guardada detecta convocatorias nuevas.
 
-**Nota (22 nov), para la 3.6 o la 4.2:** umbral de puntuación mínima en `/grants/search`. Hoy una consulta sin sentido ("xqzwv plutonio marciano") devuelve igualmente 10 resultados, porque la búsqueda semántica siempre devuelve los más cercanos; con un `score` mínimo saldría el estado "No hemos encontrado convocatorias". El valor se elige con las consultas de `docs/search-eval.md`.
+**Nota (22 nov), para la 3.6 o la 4.2:** umbral de puntuación mínima en `/grants/search` (en `/internal/match` ya lo hay desde la 3.3: 0,55). Hoy una consulta sin sentido ("xqzwv plutonio marciano") devuelve igualmente 10 resultados, porque la búsqueda semántica siempre devuelve los más cercanos; con un `score` mínimo saldría el estado "No hemos encontrado convocatorias". El valor se elige con las consultas de `docs/search-eval.md`.
 
 ### Fase 4 · Pruebas y entrega (mié 9 – dom 13 dic) · 8 h
 
@@ -556,6 +577,7 @@ INGEST_UPDATE_DAYS=14          # en las cargas nocturnas: últimos N días (reco
 
 | Fecha | Fase | Qué se ha hecho | Notas |
 | --- | --- | --- | --- |
+| 2026-11-23 | 3 | **3.3** Alertas. **search-service:** `POST /internal/match` (`app/routes/internal.py`): busca entre las convocatorias cargadas, o con su texto cambiado, después de `since` (migración `008_alert_times.sql`: `first_seen_at`, rellenada con la `fechaRecepcion` de la BDNS, e `indexed_at`, que pone `chunk_embed.py` al reindexar), sin cerradas ni anuladas, con los filtros de la alerta y puntuación mínima 0,55 (`MATCH_MIN_SCORE`). Umbral calibrado con `search_eval.py --calibrate` (nuevo modo), explicado en `docs/search-eval.md`. **users-service:** migración `002_alert_matches.sql` (`alerts.last_checked_at`, tabla `alert_matches`), job en `src/alerts-job.js` (comprobación al arrancar y cada 15 min de las alertas que tocan, *advisory lock* y marca en el proceso), rutas `PATCH /alerts/{id}`, `GET /alerts/matches`, `GET /alerts/matches/count`, `PATCH /alerts/matches/{id}` y `POST /alerts/check` ("Comprobar ahora"), con su OpenAPI. **Cliente:** en la búsqueda, "Avisarme de convocatorias nuevas como estas" (guarda la consulta, la comunidad y el solicitante como alerta semanal; no la duplica; sin sesión, al login y de vuelta a la búsqueda); en Mis ayudas, "Novedades de tus alertas" (enlace al detalle y "Marcar como vista", con el foco a la siguiente) y "Tus alertas" (frecuencia, quitar y "Comprobar ahora"); contador en la cabecera junto a "Mis ayudas", que forma parte del nombre del enlace ("Mis ayudas, 3 novedades"). Tests: +8 search-service (46), +11 users-service (69), +13 Vitest (97 en el cliente) | Probado de extremo a extremo por el gateway con un usuario de prueba (borrado al acabar, con sus alertas y coincidencias): alerta desde curl → "Comprobar ahora" → 20 convocatorias, repetirlo → 0 (sin duplicados); en el navegador, solo con el teclado: crear una alerta desde la búsqueda (el foco pasa a "Ver mis alertas"), 38 novedades tras "Comprobar ahora", marcar como vista (foco a la siguiente, contador de 20 a 19), cambiar la frecuencia con las flechas y quitar una alerta (se van sus 19 novedades). 375 y 320 px sin desbordamiento. **El job automático, comprobado en Docker:** con una alerta pendiente, 61 s después de reiniciar users-service escribe "Alerts: 1 checked" y la marca como comprobada. **Arreglado durante la prueba:** el contador no se actualizaba tras "Comprobar ahora" ni al quitar una alerta (con test). **Decisiones:** "nuevo" para una alerta = cargada por primera vez o con su texto indexado cambiado (p. ej. llega el extracto), no `updated_at`; la primera comprobación de una alerta mira los 7 días anteriores a crearla, para que tenga algo que enseñar; las coincidencias guardan copia del título y del plazo, como las guardadas; quitar una alerta borra sus novedades; no hay "marcar todas como vistas" ni deshacer al quitar una alerta |
 | 2026-11-23 | 3 | **Ajuste: "Convocatoria no encontrada" con el servicio caído.** El gateway estaba bien: con search-service parado, reiniciándose, recreado a la vez que users-service o cortando la conexión sin responder, siempre responde **503 `SERVICE_UNAVAILABLE`** con el formato común, nunca 404 (+1 Vitest en el gateway, 39). El fallo era del cliente: `detail.ts` ponía el título "Convocatoria no encontrada" ante cualquier error, y eso es lo que se vio el 22 nov mientras search-service se recreaba. Ahora "no encontrada" solo sale con un 404 `NOT_FOUND` real (`isNotFound` en `api.ts`), y un código que no es un número se da por no encontrado sin llamar a la API. Con 502, 503, 504 o un error de red (`isUnavailable`), el mensaje es "El servicio no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.", también en la búsqueda y en Mis ayudas, todas con "Reintentar"; en el detalle, al reintentar, el foco pasa al título de la convocatoria. +5 Vitest (84 en el cliente), que fallan sin el arreglo | Reproducido en Docker: con search-service reiniciándose, el gateway da 503 durante unos 5 s. Con el arreglo, el detalle dice "No se ha podido cargar la convocatoria", el servicio no está disponible, y ofrece "Reintentar"; pulsado con el teclado cuando vuelve, carga la convocatoria con el foco en el `<h1>`. La búsqueda muestra el mismo mensaje. `/grants/1` (404 real) y `/grants/abc` siguen diciendo "Convocatoria no encontrada". **Nota:** al empezar la prueba el stack estaba parado y `docker compose restart search-service` arrancó solo ese servicio, que se reiniciaba en bucle al no encontrar `grants-db`; para reproducirlo hay que tener todo levantado |
 | 2026-11-22 | 3 | **3.2** Resumen IA en la vista Detalle (`client/src/views/detail.ts`): sección "Resumen" antes de la finalidad y el extracto, con la etiqueta visible "Resumen generado por IA" junto al título (texto, no solo color; el icono es decorativo). Las cinco líneas se muestran como un `<dl>` (Qué es, Para quién, Cuánto, Plazo, Requisitos clave), en dos columnas y en una a menos de 480 px; un resumen con otra forma se muestra como texto. Nota debajo: "Generado automáticamente a partir del texto oficial con el modelo qwen3:8b el 22 nov 2026. Puede contener errores: comprueba siempre los datos en la convocatoria oficial." Sin resumen (sin texto, `needs_review` o pendiente) la sección no aparece. Todo el texto del resumen se escapa. +1 Vitest (79 en el cliente) | Probado por el gateway (`:8080`, imagen reconstruida) con datos reales: 936969 con resumen a 1280 y 375 px, sin desbordamiento; contraste: etiqueta 14,6:1, títulos de fila 12,5:1, texto 14,1:1 y nota 5,05:1 sobre el fondo azul claro. 941340 (`needs_review`), 935518 (pendiente) y 936074 (`fields`) sin resumen. Ninguna guía de Modern Web Guidance trata el etiquetado de contenido generado por IA; se sigue la de accesibilidad (pares etiqueta–valor en `<dl>`, información no solo por color). Una vez, justo al reconstruir el gateway, la primera carga de 936969 dio "Convocatoria no encontrada"; al recargar, bien, y no se ha repetido |
 | 2026-11-22 | 3 | **Ajuste a la 3.1: respuestas sin etiquetas.** `clean_summary`: si a la respuesta le faltan etiquetas pero tiene exactamente cinco líneas, se asignan por orden (Qué es, Para quién, Cuánto, Plazo, Requisitos clave); con otro número de líneas sigue sin guardarse. La comprobación de cifras y fechas se aplica igual. README: cómo conseguir el modelo en otra máquina, en Docker o en Ollama instalado (`ollama pull qwen3:8b` o el GGUF de `Qwen/Qwen3-8B-GGUF` + `ollama cp`), y que nada lo descarga al arrancar. +2 tests (138 en el worker) | Reintentadas solo las 21 fallidas (comprobado que eran exactamente las pendientes): **20 guardadas** (19 a la primera, 940858 al reintentarla), 0 en `needs_review`. Queda 1 pendiente, 935518, porque el texto de su PDF sale con la codificación rota y el modelo contesta que no lo entiende; se reintentará cada noche (unos 4 s). Total: **1.888 con resumen, 4 en `needs_review`, 1 pendiente**. Las "cinco descargas fallidas" de Ollama eran un bucle de reintentos que lancé a mano antes de usar Hugging Face; ningún código del proyecto descarga el modelo |

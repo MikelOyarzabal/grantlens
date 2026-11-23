@@ -5,6 +5,7 @@
 import { errorMessage, searchGrants, searchQueryString, type SearchParams, type SearchResult } from '../api.ts';
 import { escapeHtml } from '../dom.ts';
 import { BENEFICIARIES, isBeneficiary, isRegion, NATIONAL, REGIONS } from '../filters.ts';
+import { alertOfferHtml, wireAlertOffer } from './alerts.ts';
 import { FormChecker } from '../forms.ts';
 import { rememberSearch } from './detail.ts';
 import { navigate, type ViewContext } from '../router.ts';
@@ -210,8 +211,10 @@ function showResults(container: HTMLElement, params: SearchParams, found: Search
         <h2 id="results-title">Resultados</h2>
         <p class="results-summary" role="status">${escapeHtml(summaryText(found.length, params))}</p>
       </div>
+      ${alertOfferHtml(params, searchUrl(params))}
       ${body}
     </section>`;
+  wireAlertOffer(container, params);
 
   if (focusFrom >= 0) {
     // After "Mostrar más": the keyboard focus goes to the first new result.

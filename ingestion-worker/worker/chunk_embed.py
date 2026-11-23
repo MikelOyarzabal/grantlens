@@ -222,7 +222,7 @@ ORDER BY bdns_code
 """
 
 UPDATE_SQL = """
-UPDATE grants SET text_source = %(text_source)s, text_hash = %(text_hash)s
+UPDATE grants SET text_source = %(text_source)s, text_hash = %(text_hash)s, indexed_at = now()
 WHERE bdns_code = %(bdns_code)s
 """
 
