@@ -208,9 +208,12 @@ function showResults(container: HTMLElement, params: SearchParams, response: Sea
   const limit = params.limit ?? PAGE_SIZE;
   // The API returns at most `limit`: if it filled them, there may be more.
   const mayHaveMore = found.length === limit && limit < MAX_RESULTS;
+  // No clear results: an alert "como estas" would have nothing to be like. It comes back with
+  // the approximate results, which the user chose to see.
+  const unclear = found.length === 0 && response.approximate_available;
 
   const body =
-    found.length === 0 && response.approximate_available
+    unclear
       ? unclearState(params)
       : found.length === 0
       ? emptyState({
@@ -239,7 +242,7 @@ function showResults(container: HTMLElement, params: SearchParams, response: Sea
         <h2 id="results-title">Resultados</h2>
         <p class="results-summary" role="status">${escapeHtml(summaryText(response, params))}</p>
       </div>
-      ${alertOfferHtml(params, searchUrl(params))}
+      ${unclear ? '' : alertOfferHtml(params, searchUrl(params))}
       ${body}
     </section>`;
   wireAlertOffer(container, params);

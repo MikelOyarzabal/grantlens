@@ -229,6 +229,16 @@ describe('no clear results (minimum score, task 4.2)', () => {
     expect(location.search).toContain('approximate=true'); // a reload keeps them
   });
 
+  it('offers an alert only once the approximate results are shown', async () => {
+    stubUnclear();
+    await open('/?q=xqzwv+plutonio+marciano');
+    expect(root.querySelector('.alert-offer')).toBeNull(); // "como estas": there is nothing yet
+
+    root.querySelector<HTMLButtonElement>('[data-approximate]')!.click();
+    await settle();
+    expect(root.querySelector('.alert-offer')).not.toBeNull();
+  });
+
   it('opens the approximate results straight from the URL', async () => {
     const fetchMock = stubUnclear();
     await open('/?q=xqzwv+plutonio+marciano&approximate=true');
