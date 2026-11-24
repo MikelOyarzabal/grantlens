@@ -558,6 +558,21 @@
     --chip-bg: var(--status-cancelled-bg);
     --chip-dot: var(--status-cancelled-dot);
   }
+
+  /* Approximate search result (task 4.2): the same neutral colors as "Sin fecha", with an
+     outline so it does not read as a status. */
+  .chip--low-relevance {
+    --chip-text: var(--status-unknown-text);
+    --chip-bg: transparent;
+    --chip-dot: transparent;
+    border: 1px dashed currentColor;
+    /* Next to the status chip; the BDNS code stays on the right (.grant-card-top is space-between). */
+    margin-inline-end: auto;
+  }
+
+  .chip--low-relevance::before {
+    display: none;
+  }
 }
 
 /* ---------- Loading, empty and error states ---------- */

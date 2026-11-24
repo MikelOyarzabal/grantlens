@@ -187,3 +187,66 @@ describe('search view', () => {
     expect(root.querySelector('[role=status]')!.textContent).toBe('4 convocatorias, ordenadas por relevancia.');
   });
 });
+
+describe('no clear results (minimum score, task 4.2)', () => {
+  // The API with a minimum score: no clear result unless approximate=true.
+  function stubUnclear() {
+    const fetchMock = vi.fn(async (url: string) => {
+      const parsed = new URL(url, 'http://localhost');
+      const approximate = parsed.searchParams.get('approximate') === 'true';
+      const results = approximate ? [result(1, { score: 0.41 }), result(2, { score: 0.39 })] : [];
+      return new Response(
+        JSON.stringify({ query: parsed.searchParams.get('q'), results, min_score: 0.52, approximate, approximate_available: !approximate }),
+        { status: 200 },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  it('says there are no clear results and offers the approximate ones', async () => {
+    stubUnclear();
+    await open('/?q=xqzwv+plutonio+marciano');
+
+    expect(root.querySelector('.state-title')!.textContent).toBe('No hay resultados claros para tu búsqueda');
+    expect(root.querySelector('[role=status]')!.textContent).toBe('No hay resultados claros para esta búsqueda.');
+    expect(root.querySelector('[data-approximate]')!.textContent).toBe('Ver resultados aproximados');
+    expect(root.querySelectorAll('.grant-card')).toHaveLength(0);
+  });
+
+  it('shows the approximate results marked as poco relevantes, with the focus on the first', async () => {
+    const fetchMock = stubUnclear();
+    await open('/?q=xqzwv+plutonio+marciano');
+    root.querySelector<HTMLButtonElement>('[data-approximate]')!.click();
+    await settle();
+
+    expect(apiUrl(fetchMock, 1).searchParams.get('approximate')).toBe('true');
+    const chips = [...root.querySelectorAll('.chip--low-relevance')].map((c) => c.textContent);
+    expect(chips).toEqual(['Poco relevante', 'Poco relevante']); // in words, not only a color
+    expect(root.querySelector('.results-approximate')!.textContent).toContain('probablemente no te sirvan');
+    expect(root.querySelector('[role=status]')!.textContent).toBe('2 resultados aproximados, poco relevantes.');
+    expect(document.activeElement).toBe(root.querySelector('.grant-card-link'));
+    expect(location.search).toContain('approximate=true'); // a reload keeps them
+  });
+
+  it('opens the approximate results straight from the URL', async () => {
+    const fetchMock = stubUnclear();
+    await open('/?q=xqzwv+plutonio+marciano&approximate=true');
+    expect(apiUrl(fetchMock).searchParams.get('approximate')).toBe('true');
+    expect(root.querySelectorAll('.chip--low-relevance')).toHaveLength(2);
+  });
+
+  it('keeps the filters and offers to search without them', async () => {
+    stubUnclear();
+    await open('/?q=xqzwv&region=Pa%C3%ADs+Vasco');
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('.state-actions a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/?q=xqzwv']);
+  });
+
+  it('a clear search shows no marks', async () => {
+    stubSearch(() => 3);
+    await open('/?q=becas');
+    expect(root.querySelectorAll('.chip--low-relevance')).toHaveLength(0);
+    expect(root.querySelector('.results-approximate')).toBeNull();
+  });
+});

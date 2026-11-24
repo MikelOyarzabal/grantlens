@@ -113,6 +113,7 @@ export interface SearchParams {
   deadline_after?: string; // YYYY-MM-DD
   include_closed?: boolean;
   limit?: number;
+  approximate?: boolean; // also when no result reaches the minimum score (task 4.2)
 }
 
 export interface SearchResult {
@@ -130,6 +131,11 @@ export interface SearchResult {
 export interface SearchResponse {
   query: string;
   results: SearchResult[];
+  min_score: number;
+  // The results are below the minimum score: shown as "poco relevantes" (only with approximate).
+  approximate: boolean;
+  // No result reached the minimum score, but there are weaker ones to show if the user asks.
+  approximate_available: boolean;
 }
 
 // The query string of /api/grants/search: only the filters that are set.
@@ -140,6 +146,7 @@ export function searchQueryString(params: SearchParams): string {
   if (params.deadline_after) query.set('deadline_after', params.deadline_after);
   if (params.include_closed) query.set('include_closed', 'true');
   if (params.limit) query.set('limit', String(params.limit));
+  if (params.approximate) query.set('approximate', 'true');
   return query.toString();
 }
 

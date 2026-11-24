@@ -1,3 +1,4 @@
+import os
 from datetime import date
 from typing import Annotated
 
@@ -12,6 +13,16 @@ from common.models import BeneficiaryType, Region
 
 router = APIRouter(prefix="/grants", tags=["grants"])
 
+# Minimum similarity of the BEST result for a search to count as answered (task 4.2). Chosen with
+# search_eval.py --calibrate (docs/search-eval.md, "Minimum score for the search"): halfway between
+# the lowest real query ("Quiero montar mi propio negocio", 0.498) and the highest off-topic query
+# below it (0.443). Lower than the alerts' 0.55: short, first-person queries score low.
+DEFAULT_MIN_SCORE = 0.47
+
+
+def min_score() -> float:
+    return float(os.environ.get("SEARCH_MIN_SCORE", "").strip() or DEFAULT_MIN_SCORE)
+
 
 @router.get(
     "/search",
@@ -21,7 +32,12 @@ router = APIRouter(prefix="/grants", tags=["grants"])
         "`region` also returns national grants ('España'), `beneficiary` also returns grants that do "
         "not specify their beneficiaries, and `deadline_after` also returns grants with no deadline date. "
         "Closed grants are left out unless `include_closed=true`; grants with no deadline date "
-        "(status 'unknown') are always included. Cancelled grants are never returned."
+        "(status 'unknown') are always included. Cancelled grants are never returned.\n\n"
+        "**Minimum score.** Semantic search always finds the closest grants, even for a query no "
+        "grant answers. If even the best result scores below the minimum (`min_score`, "
+        "`SEARCH_MIN_SCORE`), `results` is empty and `approximate_available` says whether there are "
+        "weaker results; ask again with `approximate=true` to get them, with `approximate: true` in "
+        "the answer. When the best result reaches the minimum, all results are returned as usual."
     ),
     response_model=SearchResponse,
     responses={422: {"model": ErrorResponse, "description": "Invalid query parameters"}},
@@ -33,6 +49,9 @@ def search_grants(  # sync on purpose: FastAPI runs it in a thread, and embeddin
     deadline_after: Annotated[date | None, Query(description="Deadline on or after this day (YYYY-MM-DD)")] = None,
     include_closed: Annotated[bool, Query(description="Also return grants whose deadline has passed")] = False,
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    approximate: Annotated[
+        bool, Query(description="Return the results even if none reaches the minimum score")
+    ] = False,
     qdrant: QdrantClient = Depends(search.get_qdrant),
     embedder: Embedder = Depends(search.get_embedder),
     conn: psycopg.Connection = Depends(db.get_conn),
@@ -45,6 +64,10 @@ def search_grants(  # sync on purpose: FastAPI runs it in a thread, and embeddin
         exclude_codes=db.cancelled_codes(conn),
     )
     hits = search.search_chunks(qdrant, vector, filters, limit)
+    minimum = min_score()
+    unclear = bool(hits) and hits[0].score < minimum  # hits come best first
+    if unclear and not approximate:
+        return SearchResponse(query=q, results=[], min_score=minimum, approximate_available=True)
     grants = db.load_grants(conn, [hit.bdns_code for hit in hits])
 
     results = [
@@ -56,7 +79,7 @@ def search_grants(  # sync on purpose: FastAPI runs it in a thread, and embeddin
         for hit in hits
         if hit.bdns_code in grants  # in Qdrant but not in grants-db: should not happen, skip it
     ]
-    return SearchResponse(query=q, results=results)
+    return SearchResponse(query=q, results=results, min_score=minimum, approximate=unclear)
 
 
 # Declared after /search, so that "search" is never taken for a bdns_code.

@@ -25,8 +25,13 @@ The script is [`search-service/scripts/search_eval.py`](../search-service/script
 SQL check and the top 5 of each query:
 
 ```powershell
-Get-Content -Raw search-service/scripts/search_eval.py | docker compose exec -T -e PYTHONIOENCODING=utf-8 search-service python -
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding UTF8 search-service/scripts/search_eval.py | docker compose exec -T -e PYTHONIOENCODING=utf-8 search-service python -
 ```
+
+The first line matters in Windows PowerShell 5.1: without it, the script reaches the container with its accents
+mangled ("fútbol" as "fÃºtbol"), the queries change and the region filter "País Vasco" fails with a 422
+(found in task 4.2). From Git Bash: `docker compose exec -T -e PYTHONIOENCODING=utf-8 search-service python - < search-service/scripts/search_eval.py`.
 
 ## Results
 
@@ -249,14 +254,16 @@ columns. For Q2–Q10 it is the same top 5 as in the first evaluation.
 `POST /internal/match` (search-service) runs an alert among the new grants and only returns those
 with a score of at least **0.55** (`MATCH_MIN_SCORE`, default in `app/routes/internal.py`). An
 alert notifies the user, so it should rather miss a weak match than report nonsense. The public
-search (`/grants/search`) still has no minimum (see the note in PLAN.md for 3.6 / 4.2).
+search (`/grants/search`) has its own, lower minimum since task 4.2: see "Minimum score for the
+search" below.
 
 **How it was chosen.** `search_eval.py --calibrate` (same script, data of 22 Nov, 1,893 grants
 with text) prints the score of each top-5 hit of the 10 test queries, marking with `*` the hits
 the SQL check also finds (a stand-in for "relevant"), and the best score of 6 queries that no
 grant should answer:
 
-    Get-Content -Raw search-service/scripts/search_eval.py | docker compose exec -T -e PYTHONIOENCODING=utf-8 search-service python - --calibrate
+    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    Get-Content -Raw -Encoding UTF8 search-service/scripts/search_eval.py | docker compose exec -T -e PYTHONIOENCODING=utf-8 search-service python - --calibrate
 
 | Query with no grant to find | Best score |
 | --- | --- |
@@ -289,7 +296,94 @@ grant should answer:
 To check the minimum again after changing the embedding model or the data, run the same command:
 the right value depends on the model.
 
-## Next evaluation (task 4.2)
+## Evaluation of 24 Nov (task 4.2)
 
-Repeat the same 10 queries with the same script after the changes of phases 2 and 3.
-Add a column with the new P@5.
+The same 10 queries and script, on the data after the catch-up load of 24 Nov (2,103 grants, 1,938
+with an AI summary; 7 new and 717 updated). Judged by hand as before.
+
+| # | Query | P@5 18 Nov (after 1.9) | P@5 24 Nov | What changed in the top 5 |
+| --- | --- | --- | --- | --- |
+| 1 | Erasmus (País Vasco) | 1/5 | 1/5 | ✔ 942269, the State's "Luisa de Medrano" mobility grants. Still no Basque Erasmus call |
+| 2 | Música / conservatorio | 4/5 | 3/5 | ✘ 943078 (Benimodo student grants, not about music) comes in at #5; still ✘ 935762 (school transport, Cervo) at #1 |
+| 3 | Alquiler jóvenes | 4/5 | 4/5 | Four rent grants for young people, and ✘ 935308 (buying a rented home) |
+| 4 | Contratar desempleados | 4/5 | 4/5 | ✘ 943436 comes in: SEPE projects whose beneficiaries are State bodies in Ceuta and Melilla, not companies |
+| 5 | Festivales (asociaciones) | 4/5 | 4/5 | Same top 5 |
+| 6 | Montar un negocio | 4/5 | 4/5 | Same top 5; ✘ 942857 (reopening shop premises) |
+| 7 | Jóvenes agricultores | 0/5 | 0/5 | Still no data |
+| 8 | Predoctoral | 3/5 | 2/5 | Two new university calls come in: ✘ 943722 (research-initiation grants) and ✘ 943120 (collaboration grants at a doctoral school) |
+| 9 | Discapacidad / dependencia | 4/5 | 4/5 | ✔ 944114 (Sedaví) and ✔ 943447 (shower adaptation for older and disabled people, Peligros) come in |
+| 10 | Comedor y libros | 5/5 | 5/5 | ✔ 943995 (school grants, Valle de Valdelucio) comes in |
+| | **8 queries with data** | **32/40 (80 %)** | **30/40 (75 %)** | Hit@5 8/8 in both |
+| | **All 10** | 33/50 | 31/50 | Hit@5 9/10 in both |
+
+- **The search code has not changed since 18 Nov; the data has.** The two queries that lose a hit (Q2 and
+  Q8) get new grants that share the words but not the purpose ("estudiantes", "doctorado").
+- The minimum score added in this task changes none of these top 5: the output of the script is identical
+  before and after (`diff` of both runs).
+
+## Minimum score for the search (task 4.2, 24 Nov)
+
+Semantic search always returns the closest grants, so a query no grant answers ("xqzwv plutonio
+marciano") showed 10 results anyway. Now, **if even the best result of a search scores below 0.47**
+(`SEARCH_MIN_SCORE`, default in `app/routes/grants.py`), `/grants/search` returns no results and
+`approximate_available: true`, and the client says "No hay resultados claros para tu búsqueda" with a
+"Ver resultados aproximados" button. The button asks again with `approximate=true` and shows the
+results marked "Poco relevante" (in words, not only a color), after a notice that they probably do not
+help.
+
+**Why the minimum applies to the best result, not to each one.** The relevant hits of Q6 score
+0.45–0.46, less than some nonsense queries (0.50). A minimum per result would either cut good results
+or let nonsense through. Applied to the best result, it only decides whether the search found
+something: a search that did keeps all its results, exactly as before.
+
+**How 0.47 was chosen.** `search_eval.py --calibrate` (extended in this task) prints the best score of
+the 10 test queries, of 14 everyday queries (the four examples of the home page and short ones such as
+"becas" or "soy agricultor") and of 10 off-topic queries (four more than in task 3.3):
+
+| Off-topic query | Best score |
+| --- | --- |
+| xqzwv plutonio marciano | 0.404 |
+| chistes de gatos | 0.405 |
+| letra de una canción de amor | 0.437 |
+| el mejor móvil calidad precio | 0.443 |
+| receta de tortilla de patatas con cebolla | 0.479 |
+| asdf qwerty zxcv | 0.501 |
+| cómo cambiar la rueda de una bicicleta | 0.501 |
+| qué tiempo hará mañana en Bilbao | 0.529 |
+| horario del metro de Madrid | 0.626 (transport grants) |
+| resultados de la liga de fútbol de ayer | 0.649 (sports grants) |
+
+| Real query with the lowest best score | Best score | Its best result |
+| --- | --- | --- |
+| Quiero montar mi propio negocio (home page example) | **0.498** | ✔ 935373, self-employment grants |
+| soy agricultor | 0.504 | farmers' organisations, A Coruña |
+| ayudas para pymes | 0.524 | grants to local councils, Burgos |
+| placas solares | 0.530 | energy grants |
+| Q6, the test query with the lowest best score | 0.574 | ✔ 935373 |
+
+| Minimum | Real queries shown as "no clear results" | Off-topic queries that still get results |
+| --- | --- | --- |
+| 0.45 | none | 6 of 10 |
+| **0.47** | **none** | **6 of 10** |
+| 0.48 | none | 5 of 10 (catches "tortilla", 0.479, by 0.001) |
+| 0.50 | "Quiero montar mi propio negocio" | 5 of 10 |
+| 0.52 | + "soy agricultor" | 3 of 10 |
+| 0.55 (the alerts' minimum) | + "placas solares", "ayudas para pymes" | 2 of 10 |
+
+- **0.47** is halfway between the lowest real query (0.498) and the highest off-topic query below it
+  (0.443): about 0.03 of margin on each side. It catches gibberish and the clearly unrelated queries
+  (4 of 10) and **changes no real query**, as asked.
+- **Limitation:** six off-topic queries still get results. Two find related grants (sports,
+  transport); the other four score as high as short, first-person real queries, and no minimum
+  separates them. Rewriting the query with the LLM (optional task 3.6) would raise the real ones, not
+  lower the off-topic ones.
+- Lower than the alerts' 0.55 on purpose: an alert notifies, so it should rather miss; a search the
+  user just typed should rather show something.
+- Checked through the gateway: "xqzwv plutonio marciano", "chistes de gatos", "letra de una canción de
+  amor" and "el mejor móvil calidad precio" → "No hay resultados claros"; the four home-page examples,
+  "soy agricultor" and "placas solares" → their usual 10 results. In the browser, with the keyboard,
+  "Ver resultados aproximados" → 10 results marked "Poco relevante", the focus on the first one and
+  `approximate=true` in the URL (a reload keeps them); 375 px without overflow.
+
+To check the minimum again after changing the embedding model or the data, run the script with
+`--calibrate`: the right value depends on the model.

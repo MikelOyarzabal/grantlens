@@ -190,6 +190,37 @@ def test_invalid_parameters_use_the_common_error_format(client, params):
     assert res.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
+def test_a_search_whose_best_result_is_below_the_minimum_is_unclear(client, monkeypatch):
+    monkeypatch.setenv("SEARCH_MIN_SCORE", "0.9995")  # the best Erasmus hit scores 0.9986
+    body = client.get("/grants/search", params={"q": "erasmus"}).json()
+    assert body["results"] == []
+    assert body["approximate_available"] is True and body["approximate"] is False
+    assert body["min_score"] == 0.9995
+
+    body = client.get("/grants/search", params={"q": "erasmus", "approximate": "true"}).json()
+    assert [r["bdns_code"] for r in body["results"]][:2] == ["100", "300"]  # the same order
+    assert body["approximate"] is True and body["approximate_available"] is False
+
+
+def test_when_the_best_result_reaches_the_minimum_every_result_is_returned(client, monkeypatch):
+    # The minimum only decides whether the search found something: the weaker results of a good
+    # search stay, so the queries that already worked do not change.
+    monkeypatch.setenv("SEARCH_MIN_SCORE", "0.99")
+    body = client.get("/grants/search", params={"q": "erasmus"}).json()
+    scores = [r["score"] for r in body["results"]]
+    assert scores[0] >= 0.99 and min(scores) < 0.99
+    assert body["approximate"] is False and body["approximate_available"] is False
+    # approximate=true changes nothing for a clear search
+    again = client.get("/grants/search", params={"q": "erasmus", "approximate": "true"}).json()
+    assert again["results"] == body["results"] and again["approximate"] is False
+
+
+def test_no_results_at_all_is_not_unclear(client, monkeypatch):
+    monkeypatch.setattr(search, "search_chunks", lambda *args: [])
+    body = client.get("/grants/search", params={"q": "erasmus"}).json()
+    assert body["results"] == [] and body["approximate_available"] is False
+
+
 def test_search_is_in_openapi(client):
     spec = client.get("/openapi.json").json()
     operation = spec["paths"]["/grants/search"]["get"]
@@ -200,5 +231,6 @@ def test_search_is_in_openapi(client):
         "deadline_after",
         "include_closed",
         "limit",
+        "approximate",
     }
     assert "ErrorResponse" in operation["responses"]["422"]["content"]["application/json"]["schema"]["$ref"]

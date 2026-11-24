@@ -2,7 +2,7 @@
 // The search lives in the URL (/?q=...&region=...), so the back button, reloading and
 // sharing a link all work: submitting the form navigates to the new URL and the router
 // draws this view again, which runs the search.
-import { errorMessage, searchGrants, searchQueryString, type SearchParams, type SearchResult } from '../api.ts';
+import { errorMessage, searchGrants, searchQueryString, type SearchParams, type SearchResponse } from '../api.ts';
 import { escapeHtml } from '../dom.ts';
 import { BENEFICIARIES, isBeneficiary, isRegion, NATIONAL, REGIONS } from '../filters.ts';
 import { alertOfferHtml, wireAlertOffer } from './alerts.ts';
@@ -36,6 +36,7 @@ export function paramsFromQuery(query: URLSearchParams): SearchParams | null {
   if (query.get('include_closed') === 'true') params.include_closed = true;
   const limit = Number(query.get('limit'));
   if (Number.isInteger(limit) && limit > PAGE_SIZE) params.limit = Math.min(limit, MAX_RESULTS);
+  if (query.get('approximate') === 'true') params.approximate = true;
   return params;
 }
 
@@ -115,8 +116,13 @@ function examplesHtml(): string {
     </section>`;
 }
 
-function summaryText(count: number, params: SearchParams): string {
+function summaryText(response: SearchResponse, params: SearchParams): string {
+  const count = response.results.length;
+  if (count === 0 && response.approximate_available) return 'No hay resultados claros para esta búsqueda.';
   if (count === 0) return 'No hay convocatorias para esta búsqueda.';
+  if (response.approximate) {
+    return count === 1 ? '1 resultado aproximado, poco relevante.' : `${count} resultados aproximados, poco relevantes.`;
+  }
   const filters = hasFilters(params) ? ' con los filtros elegidos' : '';
   return count === 1
     ? `1 convocatoria${filters}, ordenada por relevancia.`
@@ -168,9 +174,9 @@ export function searchView(root: HTMLElement, { query }: ViewContext): Promise<v
 
 async function runSearch(container: HTMLElement, params: SearchParams): Promise<void> {
   container.innerHTML = loadingState('Buscando convocatorias…', 3);
-  let found: SearchResult[];
+  let response: SearchResponse;
   try {
-    found = (await searchGrants({ ...params, limit: params.limit ?? PAGE_SIZE })).results;
+    response = await searchGrants({ ...params, limit: params.limit ?? PAGE_SIZE });
   } catch (err) {
     container.innerHTML = errorState({
       title: 'No se ha podido completar la búsqueda',
@@ -180,16 +186,33 @@ async function runSearch(container: HTMLElement, params: SearchParams): Promise<
     container.querySelector('[data-retry]')!.addEventListener('click', () => void runSearch(container, params));
     return;
   }
-  showResults(container, params, found);
+  showResults(container, params, response);
 }
 
-function showResults(container: HTMLElement, params: SearchParams, found: SearchResult[], focusFrom = -1): void {
+// No result reached the minimum score (task 4.2): say so, and offer the closest ones anyway.
+function unclearState(params: SearchParams): string {
+  const withoutFilters = hasFilters(params)
+    ? `<a class="button button--secondary" href="${escapeHtml(searchUrl({ q: params.q }))}">Buscar sin filtros</a>`
+    : '';
+  return emptyState({
+    title: 'No hay resultados claros para tu búsqueda',
+    text:
+      'Ninguna convocatoria se parece lo suficiente a lo que has escrito. Prueba a describir tu situación ' +
+      'con otras palabras (por ejemplo, qué quieres hacer y quién eres), o mira las más parecidas.',
+    actionsHtml: `<button class="button" type="button" data-approximate>Ver resultados aproximados</button>${withoutFilters}`,
+  });
+}
+
+function showResults(container: HTMLElement, params: SearchParams, response: SearchResponse, focusFrom = -1): void {
+  const found = response.results;
   const limit = params.limit ?? PAGE_SIZE;
   // The API returns at most `limit`: if it filled them, there may be more.
   const mayHaveMore = found.length === limit && limit < MAX_RESULTS;
 
   const body =
-    found.length === 0
+    found.length === 0 && response.approximate_available
+      ? unclearState(params)
+      : found.length === 0
       ? emptyState({
           title: 'No hemos encontrado convocatorias',
           text: hasFilters(params)
@@ -199,8 +222,13 @@ function showResults(container: HTMLElement, params: SearchParams, found: Search
             ? `<a class="button button--secondary" href="${escapeHtml(searchUrl({ q: params.q }))}">Buscar sin filtros</a>`
             : '',
         })
-      : `<ul class="card-list" role="list">
-          ${found.map((g) => `<li>${grantCard(g)}</li>`).join('')}
+      : `${
+          response.approximate
+            ? '<p class="alert alert--info results-approximate">Ninguna convocatoria encaja claramente con tu búsqueda. Estas son las más parecidas, pero probablemente no te sirvan.</p>'
+            : ''
+        }
+        <ul class="card-list" role="list">
+          ${found.map((g) => `<li>${grantCard(g, '', { lowRelevance: response.approximate })}</li>`).join('')}
         </ul>
         ${mayHaveMore ? '<div class="results-more"><button class="button button--secondary" type="button" data-more>Mostrar más resultados</button></div>' : ''}`;
 
@@ -209,7 +237,7 @@ function showResults(container: HTMLElement, params: SearchParams, found: Search
     <section class="results" aria-labelledby="results-title">
       <div class="results-header">
         <h2 id="results-title">Resultados</h2>
-        <p class="results-summary" role="status">${escapeHtml(summaryText(found.length, params))}</p>
+        <p class="results-summary" role="status">${escapeHtml(summaryText(response, params))}</p>
       </div>
       ${alertOfferHtml(params, searchUrl(params))}
       ${body}
@@ -221,6 +249,27 @@ function showResults(container: HTMLElement, params: SearchParams, found: Search
     container.querySelectorAll<HTMLAnchorElement>('.grant-card-link')[focusFrom]?.focus();
   }
 
+  // "Ver resultados aproximados": the same search, also below the minimum score. The button
+  // disappears, so the focus goes to the first result (as after "Mostrar más").
+  container.querySelector('[data-approximate]')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.textContent = 'Cargando…';
+    const approximate = { ...params, approximate: true };
+    try {
+      const next = await searchGrants({ ...approximate, limit: approximate.limit ?? PAGE_SIZE });
+      history.replaceState(null, '', searchUrl(approximate)); // a reload keeps them
+      rememberSearch(searchUrl(approximate));
+      showResults(container, approximate, next, 0);
+    } catch (err) {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+      button.textContent = 'Ver resultados aproximados';
+      button.insertAdjacentHTML('afterend', `<p class="alert alert--error" role="alert">${escapeHtml(errorMessage(err))}</p>`);
+    }
+  });
+
   container.querySelector('[data-more]')?.addEventListener('click', async (event) => {
     const button = event.currentTarget as HTMLButtonElement;
     button.disabled = true;
@@ -228,7 +277,7 @@ function showResults(container: HTMLElement, params: SearchParams, found: Search
     button.textContent = 'Cargando…';
     const more = { ...params, limit: Math.min(limit + PAGE_SIZE, MAX_RESULTS) };
     try {
-      const next = (await searchGrants(more)).results;
+      const next = await searchGrants(more);
       history.replaceState(null, '', searchUrl(more)); // a reload keeps the longer list
       rememberSearch(searchUrl(more));
       showResults(container, more, next, found.length);

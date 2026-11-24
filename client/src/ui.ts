@@ -90,7 +90,8 @@ export interface GrantCardData {
 // A grant in a list. The title link covers the whole card; `actionsHtml` (e.g. "Guardar")
 // stays clickable on top of it. The title comes before the status in the HTML (CSS shows
 // the status row above it).
-export function grantCard(grant: GrantCardData, actionsHtml = ''): string {
+// lowRelevance: an approximate search result (task 4.2), marked with words, not only color.
+export function grantCard(grant: GrantCardData, actionsHtml = '', { lowRelevance = false } = {}): string {
   return `<article class="grant-card">
     <header class="grant-card-header">
       <h3 class="grant-card-title">
@@ -98,6 +99,7 @@ export function grantCard(grant: GrantCardData, actionsHtml = ''): string {
       </h3>
       <div class="grant-card-top">
         ${statusChip(grant.status)}
+        ${lowRelevance ? '<span class="chip chip--low-relevance">Poco relevante</span>' : ''}
         <span class="grant-card-body">BDNS ${escapeHtml(grant.bdns_code)}</span>
       </div>
     </header>

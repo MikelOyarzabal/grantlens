@@ -123,6 +123,7 @@ interface Api {
   grant?: GrantDetail | 404;
   results?: SearchResult[];
   searchDown?: boolean;
+  unclear?: boolean; // no result reaches the minimum score (task 4.2)
   favorites?: Favorite[];
 }
 let api: Api = {};
@@ -132,6 +133,10 @@ function fakeFetch(url: string, init?: RequestInit): Response {
   const path = url.replace(/^\/api/, '');
   if (path.startsWith('/grants/search')) {
     if (api.searchDown) return json(503, { error: { code: 'SERVICE_UNAVAILABLE', message: 'search-service' } });
+    if (api.unclear) {
+      const approximate = url.includes('approximate=true');
+      return json(200, { query: 'q', results: approximate ? RESULTS : [], min_score: 0.52, approximate, approximate_available: !approximate });
+    }
     return json(200, { query: 'q', results: api.results ?? RESULTS });
   }
   if (path.startsWith('/grants/')) {
@@ -218,6 +223,18 @@ describe('accessibility (axe-core)', () => {
     api = { searchDown: true };
     await open('/?q=becas+de+comedor');
     expect(document.body.textContent).toContain('no está disponible');
+    expect(await violations()).toEqual([]);
+  });
+
+  it('search with no clear results, and its approximate results', async () => {
+    api = { unclear: true };
+    await open('/?q=xqzwv+plutonio+marciano');
+    expect(document.querySelector('[data-approximate]')).not.toBeNull();
+    expect(await violations()).toEqual([]);
+
+    document.querySelector<HTMLButtonElement>('[data-approximate]')!.click();
+    for (let i = 0; i < 3; i++) await settle();
+    expect(document.querySelectorAll('.chip--low-relevance').length).toBe(3);
     expect(await violations()).toEqual([]);
   });
 

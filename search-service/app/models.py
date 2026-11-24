@@ -28,6 +28,14 @@ class SearchResult(BaseModel):
 class SearchResponse(BaseModel):
     query: str
     results: list[SearchResult]
+    min_score: float = Field(description="Score the best result must reach for the search to count as answered")
+    approximate: bool = Field(
+        default=False, description="The results are below the minimum score (only with approximate=true)"
+    )
+    approximate_available: bool = Field(
+        default=False,
+        description="No result reached the minimum, but there are weaker ones: ask with approximate=true",
+    )
 
 
 class AlertFilters(BaseModel):
