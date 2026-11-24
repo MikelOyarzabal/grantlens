@@ -20,6 +20,8 @@ export function servicesFromEnv(env = process.env) {
 // Requests per minute and client IP: on every route, and on /api/auth/* (password guessing).
 export const RATE_LIMIT = { max: 100, timeWindow: '1 minute' };
 export const AUTH_RATE_LIMIT = { max: 10, timeWindow: '1 minute' };
+// The assistant (task 3.5): each question runs the LLM for several seconds.
+export const ASSISTANT_RATE_LIMIT = { max: 10, timeWindow: '1 minute' };
 
 // Builds the app without starting it, so tests can use app.inject().
 export async function buildApp({
@@ -27,6 +29,7 @@ export async function buildApp({
   jwtSecret,
   rateLimit: limit = RATE_LIMIT,
   authRateLimit = AUTH_RATE_LIMIT,
+  assistantRateLimit = ASSISTANT_RATE_LIMIT,
   clientDir = process.env.CLIENT_DIR, // folder of the built SPA; without it, only the API
   logger = false,
 } = {}) {
@@ -60,7 +63,7 @@ export async function buildApp({
 
   await registerJwt(app, { jwtSecret });
   await app.register(healthRoutes, { services });
-  await app.register(proxyRoutes, { services, authRateLimit });
+  await app.register(proxyRoutes, { services, rateLimits: { auth: authRateLimit, assistant: assistantRateLimit } });
 
   // The spec is built from the services' specs on every request (they are small), so
   // it is always up to date. Swagger UI's transform must be synchronous, so a preHandler

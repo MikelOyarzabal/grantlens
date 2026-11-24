@@ -161,3 +161,17 @@ export const checkAlertsSchema = {
     503: { description: 'search-service is not available', ...errorResponse },
   },
 };
+
+export const markAllSeenSchema = {
+  tags: ['alerts'],
+  summary: 'Mark every new grant as seen',
+  headers: userHeader,
+  response: {
+    200: {
+      type: 'object',
+      required: ['updated'],
+      properties: { updated: { type: 'integer', description: 'How many were not seen yet' } },
+    },
+    ...unauthorized,
+  },
+};

@@ -135,20 +135,78 @@ def _by_order(raw: str) -> dict[str, str] | None:
     if len(lines) != len(SUMMARY_LABELS):
         return None
     found = {}
-    for label, line in zip(SUMMARY_LABELS, lines):
+    for label, line in zip(SUMMARY_LABELS, lines, strict=True):  # same length, checked above
         if line.lower().startswith(label.lower() + ":"):
             line = line[len(label) + 1 :].strip()
         found[label] = line
     return found
 
 
-# --- Eligibility assistant (task 3.5, optional): defined with the interface, used later. ---
+# --- Assistant "¿Cumplo los requisitos?" (task 3.5) ---
 
-ANSWER_SYSTEM = """Eres un asistente que responde dudas sobre convocatorias de ayudas públicas españolas.
-Responde en español y solo con la información de los fragmentos que te doy. Si no está, di que no lo sabes.
-Termina siempre con: "Orientación, no asesoramiento legal." """
+# The exact sentence for an answer that is not in the fragments (the client shows it as is).
+NOT_SPECIFIED = "La convocatoria no lo especifica."
+
+# Rules: only the fragments; the fixed sentence when the answer is not there; never a verdict on
+# whether the person is eligible (that is for the official call and the issuing body). The notice
+# "Orientación, no asesoramiento legal" and the link to the official call are added by the client.
+ANSWER_SYSTEM = f"""Eres el asistente de GrantLens. Ayudas a una persona a entender qué pide una convocatoria de ayudas públicas españolas, a partir de unos fragmentos de su texto oficial.
+
+Reglas:
+- Responde solo con la información de los fragmentos. No uses conocimientos externos ni supongas nada que no esté escrito.
+- Lee todos los fragmentos antes de responder. Si alguno contiene la respuesta, aunque sea en parte, responde con lo que dice. No digas que la convocatoria no indica algo que aparece en un fragmento.
+- Solo si ningún fragmento contiene la respuesta, empieza exactamente con: "{NOT_SPECIFIED}" Después puedes añadir, en una frase, qué dice el texto que esté relacionado, si lo hay.
+- Nunca digas si la persona cumple o no los requisitos, ni si puede o no puede pedir la ayuda, aunque te lo pregunte. Si la pregunta incluye datos de la persona (edad, dónde vive, desde cuándo…), no los compares con los requisitos: explica qué exige la convocatoria sobre eso, para que lo compruebe ella misma.
+- Indica de qué fragmento sale cada dato con su número entre corchetes, por ejemplo [2].
+- Responde en español, en un máximo de 120 palabras, con frases claras y sin títulos."""
 
 
-def answer_user_message(question: str, chunks: list[str]) -> str:
-    context = "\n\n".join(f'Fragmento {i + 1}:\n"""\n{chunk}\n"""' for i, chunk in enumerate(chunks))
-    return f"{context}\n\nPregunta: {question}"
+def answer_user_message(question: str, chunks: list[str], title: str | None = None) -> str:
+    """The question with the numbered fragments ([1], [2]...) of the grant."""
+    context = "\n\n".join(f'[{i + 1}]\n"""\n{chunk.strip()}\n"""' for i, chunk in enumerate(chunks))
+    head = f"Convocatoria: {title}\n\n" if title else ""
+    # The rules that matter most, again after the question: a small model follows best what it
+    # read last (without this, qwen3:8b answered "tu edad y lugar de residencia cumplen...").
+    return (
+        f"{head}Fragmentos del texto oficial:\n\n{context}\n\nPregunta: {question.strip()}\n\n"
+        "Recuerda: responde solo con lo que dicen los fragmentos y cita su número. No digas si la "
+        "persona cumple o no los requisitos ni valores sus datos personales: explica qué exige la "
+        f'convocatoria. Usa "{NOT_SPECIFIED}" solo si ningún fragmento responde a la pregunta.'
+    )
+
+
+class StreamCleaner:
+    """Removes reasoning from a streamed answer, piece by piece (like strip_reasoning does with a
+    whole one): a <think>…</think> block, or a stray "</think>" at the start, which qwen3:8b
+    writes with /no_think. Text is held back only while it could still be the start of a tag."""
+
+    def __init__(self) -> None:
+        self._buffer = ""
+        self._started = False  # the real answer has begun: from here on, text passes through
+
+    def feed(self, piece: str) -> str:
+        if self._started:
+            return piece
+        self._buffer += piece
+        text = self._buffer.lstrip()
+        if text.startswith("<think>"):
+            end = text.find("</think>")
+            if end < 0:
+                return ""  # still reasoning
+            text = text[end + len("</think>") :]
+        elif text.startswith("</think>"):
+            text = text[len("</think>") :]
+        elif "<think>".startswith(text) or "</think>".startswith(text):
+            return ""  # could still become a tag: wait for more
+        text = text.lstrip()
+        if not text:
+            self._buffer = ""
+            return ""
+        self._started = True
+        self._buffer = ""
+        return text
+
+    def finish(self) -> str:
+        """What is left at the end (a short answer that looked like the start of a tag)."""
+        rest, self._buffer = ("" if self._started else self._buffer.strip()), ""
+        return "" if rest.startswith(("<think>", "</think>")) else rest

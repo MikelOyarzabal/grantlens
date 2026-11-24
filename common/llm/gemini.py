@@ -29,9 +29,7 @@ class GeminiProvider(LLMProvider):
             },
         }
         try:
-            res = self.http.post(
-                API_URL.format(model=self.model), json=body, headers={"x-goog-api-key": self.api_key}
-            )
+            res = self.http.post(API_URL.format(model=self.model), json=body, headers={"x-goog-api-key": self.api_key})
         except httpx.HTTPError as exc:
             raise LLMUnavailable(f"Gemini API not reachable: {exc}") from exc
         if res.status_code == 429 or res.status_code >= 500:

@@ -63,6 +63,11 @@ function stubApi(api: Api) {
       if (path === '/favorites') return json(200, { favorites: [] });
       if (path === '/alerts/matches/count') return json(200, { unseen: unseen().length });
       if (path.startsWith('/alerts/matches?')) return json(200, { matches: unseen() });
+      if (path === '/alerts/matches/seen' && method === 'POST') {
+        const updated = unseen().length;
+        api.matches.forEach((m) => (m.seen_at = '2026-11-23T11:00:00Z'));
+        return json(200, { updated });
+      }
       if (path.startsWith('/alerts/matches/') && method === 'PATCH') {
         const m = api.matches.find((x) => path.endsWith(x.id))!;
         m.seen_at = '2026-11-23T11:00:00Z';
@@ -194,6 +199,40 @@ describe('alerts in Mis ayudas', () => {
     expect(root.querySelector('[data-news-empty]')!.textContent).toContain('No hay novedades');
     expect(document.activeElement).toBe(root.querySelector('#news-title'));
     expect(document.querySelector('.nav-badge')).toBeNull();
+  });
+
+  it('marks all the news as seen at once', async () => {
+    const calls = stubApi({ alerts: [alert('1')], matches: [match('1'), match('2'), match('3')] });
+    await open('/mis-ayudas');
+    showAlertBadge(3);
+    const button = root.querySelector<HTMLButtonElement>('[data-seen-all]')!;
+    expect(button.textContent).toBe('Marcar todas como vistas');
+    button.click();
+    await settle();
+    await settle();
+
+    expect(calls.filter((c) => c.method === 'POST' && c.path === '/alerts/matches/seen')).toHaveLength(1);
+    expect(root.querySelector('.news-item')).toBeNull();
+    expect(root.querySelector('[data-seen-all]')).toBeNull();
+    expect(root.querySelector('[data-news-empty]')!.textContent).toContain('No hay novedades');
+    expect(document.activeElement).toBe(root.querySelector('#news-title'));
+    expect(announced()).toBe('3 novedades marcadas como vistas.');
+    expect(document.querySelector('.nav-badge')).toBeNull();
+  });
+
+  it('offers "Marcar todas" only with more than one, and keeps the list if it fails', async () => {
+    stubApi({ alerts: [alert('1')], matches: [match('1')] });
+    await open('/mis-ayudas');
+    expect(root.querySelector('[data-seen-all]')).toBeNull();
+
+    vi.unstubAllGlobals();
+    stubApi({ alerts: [alert('1')], matches: [match('1'), match('2')] });
+    await open('/mis-ayudas');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'SERVICE_UNAVAILABLE', message: 'down' } }), { status: 503 })));
+    root.querySelector<HTMLButtonElement>('[data-seen-all]')!.click();
+    await settle();
+    expect(root.querySelectorAll('.news-item')).toHaveLength(2);
+    expect(announced()).toContain('No se han podido marcar como vistas');
   });
 
   it('explains how to create an alert when there is none', async () => {

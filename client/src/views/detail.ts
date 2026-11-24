@@ -16,6 +16,7 @@ import { BENEFICIARIES } from '../filters.ts';
 import type { ViewContext } from '../router.ts';
 import { getSession } from '../session.ts';
 import { emptyState, errorState, formatDate, loadingState, statusChip } from '../ui.ts';
+import { assistantAvailable, assistantHtml, wireAssistant } from './assistant.ts';
 
 // The last search, so "Volver a los resultados" goes back to it (saved by the search view).
 const LAST_SEARCH_KEY = 'grantlens.lastSearch';
@@ -195,6 +196,10 @@ function detailHtml(grant: GrantDetail): string {
           grant.ai_summary ? aiSummaryHtml(grant.ai_summary, grant.ai_summary_model, grant.ai_summary_at) : ''
         }
         ${
+          // Task 3.5: only for grants with an official text (extract or PDF) to answer from.
+          assistantAvailable(grant) ? assistantHtml(grant) : ''
+        }
+        ${
           grant.purpose
             ? `<section>
                 <h2>Finalidad</h2>
@@ -327,6 +332,8 @@ export async function detailView(root: HTMLElement, context: ViewContext): Promi
 
   document.title = `${grant.title} · GrantLens`;
   root.innerHTML = detailHtml(grant);
+  const assistantSection = root.querySelector<HTMLElement>('.assistant');
+  if (assistantSection) wireAssistant(assistantSection, grant);
   // The router put the focus on <main>; once the data is here, move it to the title (only
   // if the user has not moved it meanwhile).
   if (document.activeElement === root.closest('main')) root.querySelector<HTMLElement>('h1')!.focus();

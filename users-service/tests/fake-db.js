@@ -17,6 +17,7 @@ import {
   INSERT_ALERT_SQL,
   LIST_ALERTS_SQL,
   LIST_MATCHES_SQL,
+  MARK_ALL_SEEN_SQL,
   UPDATE_ALERT_SQL,
   UPDATE_MATCH_SQL,
 } from '../src/routes/alerts.js';
@@ -162,6 +163,11 @@ export class FakeDb {
           .filter((m) => !onlyUnseen || m.seen_at === null)
           .sort((a, b) => b.matched_at - a.matched_at || b.score - a.score);
         return { rows: rows.map((m) => this.publicMatch(m)) };
+      }
+      case MARK_ALL_SEEN_SQL: {
+        const unseen = this.userMatches(params[0]).filter((m) => m.seen_at === null);
+        for (const m of unseen) m.seen_at = this.now();
+        return { rowCount: unseen.length, rows: [] };
       }
       case COUNT_UNSEEN_SQL:
         return { rows: [{ unseen: this.userMatches(params[0]).filter((m) => m.seen_at === null).length }] };

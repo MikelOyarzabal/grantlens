@@ -179,6 +179,20 @@ describe('alert routes', () => {
     expect((await call('GET', '/alerts/matches')).json().matches).toHaveLength(2); // all, seen too
   });
 
+  it('marks every new grant as seen, only the user\'s own', async () => {
+    await call('POST', '/alerts', { payload: { query_text: 'becas erasmus' } });
+    await call('POST', '/alerts', { user: JON, payload: { query_text: 'empleo' } });
+    await call('POST', '/alerts/check');
+    await call('POST', '/alerts/check', { user: JON });
+
+    const res = await call('POST', '/alerts/matches/seen');
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ updated: 2 });
+    expect((await call('GET', '/alerts/matches/count')).json()).toEqual({ unseen: 0 });
+    expect((await call('GET', '/alerts/matches/count', { user: JON })).json()).toEqual({ unseen: 1 });
+    expect((await call('POST', '/alerts/matches/seen')).json()).toEqual({ updated: 0 });
+  });
+
   it('changes the frequency of an alert', async () => {
     const { id } = (await call('POST', '/alerts', { payload: { query_text: 'becas' } })).json();
     const res = await call('PATCH', `/alerts/${id}`, { payload: { frequency: 'daily' } });

@@ -11,6 +11,7 @@ import {
   errorMessage,
   listAlertMatches,
   listAlerts,
+  markAllMatchesSeen,
   markMatchSeen,
   searchQueryString,
   updateAlert,
@@ -148,13 +149,43 @@ export async function showNews(section: HTMLElement, say: Say, hasAlerts: boolea
     ? 'No hay novedades. Cuando aparezcan convocatorias nuevas que encajen con tus alertas, las verás aquí.'
     : 'Todavía no tienes alertas. Haz una búsqueda y pulsa «Avisarme de convocatorias nuevas como estas».';
   section.innerHTML = `
-    <h2 id="news-title" tabindex="-1">Novedades de tus alertas</h2>
+    <div class="saved-header">
+      <h2 id="news-title" tabindex="-1">Novedades de tus alertas</h2>
+      ${matches.length > 1 ? '<button class="button button--secondary button--small" type="button" data-seen-all>Marcar todas como vistas</button>' : ''}
+    </div>
     ${
       matches.length
         ? `<p class="section-intro">Convocatorias nuevas que encajan con tus alertas. Ábrelas y márcalas como vistas.</p>
            <ul class="news-list" role="list">${matches.map(matchHtml).join('')}</ul>`
         : `<p class="muted" data-news-empty>${empty}</p>`
     }`;
+
+  // No news left: the list goes, the "nothing new" text comes, and the focus goes to the heading
+  // (the button that had it is gone).
+  const showEmpty = () => {
+    section.querySelector('.news-list')?.remove();
+    section.querySelector('.section-intro')?.remove();
+    section.querySelector('[data-seen-all]')?.remove();
+    section.insertAdjacentHTML('beforeend', `<p class="muted" data-news-empty>${empty}</p>`);
+    section.querySelector<HTMLElement>('h2')!.focus();
+  };
+
+  const seenAll = section.querySelector<HTMLButtonElement>('[data-seen-all]');
+  seenAll?.addEventListener('click', async () => {
+    if (isBusy(seenAll)) return;
+    busy(seenAll, true);
+    try {
+      await markAllMatchesSeen();
+    } catch (err) {
+      busy(seenAll, false);
+      say(`No se han podido marcar como vistas. ${errorMessage(err)}`);
+      return;
+    }
+    const count = section.querySelectorAll('.news-item').length;
+    showEmpty();
+    say(count === 1 ? '1 novedad marcada como vista.' : `${count} novedades marcadas como vistas.`);
+    void refreshAlertBadge();
+  });
 
   section.querySelectorAll<HTMLButtonElement>('[data-seen]').forEach((button) =>
     button.addEventListener('click', async () => {
@@ -173,12 +204,8 @@ export async function showNews(section: HTMLElement, say: Say, hasAlerts: boolea
       item.remove();
       const left = section.querySelectorAll('.news-item').length;
       if (next) next.focus();
-      else {
-        section.querySelector('.news-list')?.remove();
-        section.querySelector('.section-intro')?.remove();
-        section.insertAdjacentHTML('beforeend', `<p class="muted" data-news-empty>${empty}</p>`);
-        section.querySelector<HTMLElement>('h2')!.focus();
-      }
+      else showEmpty();
+      if (left === 1) section.querySelector('[data-seen-all]')?.remove(); // one left: its own button is enough
       say(left === 0 ? 'Marcada como vista. No quedan novedades.' : left === 1 ? 'Marcada como vista. Queda 1 novedad.' : `Marcada como vista. Quedan ${left} novedades.`);
       void refreshAlertBadge();
     }),

@@ -11,6 +11,7 @@ import pytest
 from common.llm.gemini import GeminiProvider
 from common.llm.ollama import OllamaProvider
 from common.llm.prompts import (
+    ANSWER_SYSTEM,
     MAX_TEXT_CHARS,
     GrantText,
     MalformedSummary,
@@ -124,9 +125,7 @@ def test_ollama_sends_the_chat_request_without_thinking():
 
     def handler(request):
         seen.update(url=str(request.url), body=json.loads(request.content))
-        return httpx.Response(
-            200, json={"message": {"content": GOOD}, "prompt_eval_count": 900, "eval_count": 120}
-        )
+        return httpx.Response(200, json={"message": {"content": GOOD}, "prompt_eval_count": 900, "eval_count": 120})
 
     provider = OllamaProvider("qwen3:8b", "http://ollama:11434/", fake_http(handler))
     summary, completion = provider.summarize(GRANT)
@@ -140,6 +139,43 @@ def test_ollama_sends_the_chat_request_without_thinking():
     assert [m["role"] for m in seen["body"]["messages"]] == ["system", "user"]
     assert seen["body"]["messages"][1]["content"].endswith("\n\n/no_think")  # Qwen3's switch
     assert provider.label == "ollama:qwen3:8b"
+
+
+def test_ollama_keeps_the_model_loaded_for_the_configured_time():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"message": {"content": GOOD}})
+
+    OllamaProvider("qwen3:8b", "http://ollama:11434", fake_http(handler)).summarize(GRANT)
+    OllamaProvider("qwen3:8b", "http://ollama:11434", fake_http(handler), keep_alive="30m").summarize(GRANT)
+    OllamaProvider("qwen3:8b", "http://ollama:11434", fake_http(handler), keep_alive="-1").summarize(GRANT)
+    assert [body["keep_alive"] for body in seen] == ["1h", "30m", -1]  # numbers as numbers
+
+
+def test_ollama_warm_up_runs_one_tiny_answer_like_a_real_question():
+    seen = {}
+
+    def handler(request):
+        seen.update(url=str(request.url), body=json.loads(request.content))
+        return httpx.Response(200, json={"message": {"content": "Hola"}})
+
+    assert OllamaProvider("qwen3:8b", "http://ollama:11434", fake_http(handler)).warm_up() is True
+    assert seen["url"] == "http://ollama:11434/api/chat"
+    body = seen["body"]
+    # Same context size as the real requests, or the first question would load the model again
+    assert body["options"]["num_ctx"] == 8192 and body["options"]["num_predict"] == 1
+    assert body["messages"][0] == {"role": "system", "content": ANSWER_SYSTEM}  # reused from the cache
+    assert body["keep_alive"] == "1h"
+
+    missing = fake_http(lambda r: httpx.Response(404, json={"error": "model not found"}))
+    with pytest.raises(LLMUnavailable, match="ollama pull"):
+        OllamaProvider("qwen3:8b", "http://ollama:11434", missing).warm_up()
+
+
+def test_api_providers_have_nothing_to_warm_up():
+    assert GeminiProvider("gemini-3.5-flash-lite", "k", fake_http(lambda r: httpx.Response(500))).warm_up() is False
 
 
 def test_the_no_think_switch_is_only_for_qwen3():
@@ -157,7 +193,9 @@ def test_a_stray_closing_think_tag_from_qwen3_is_removed():
     # What qwen3:8b really answers with "/no_think": an empty reasoning block's closing tag.
     answer = "</think>\n\n" + GOOD
     provider = OllamaProvider(
-        "qwen3:8b", "http://ollama:11434", fake_http(lambda r: httpx.Response(200, json={"message": {"content": answer}}))
+        "qwen3:8b",
+        "http://ollama:11434",
+        fake_http(lambda r: httpx.Response(200, json={"message": {"content": answer}})),
     )
     summary, _ = provider.summarize(GRANT)
     assert summary == GOOD and "think" not in summary
@@ -251,6 +289,8 @@ def test_provider_from_env():
         {"LLM_PROVIDER": "ollama", "LLM_MODEL": "qwen3:4b", "OLLAMA_URL": "http://host.docker.internal:11434"}
     )
     assert (host.model, host.url) == ("qwen3:4b", "http://host.docker.internal:11434")
+    assert ollama.keep_alive == "1h"
+    assert provider_from_env({"LLM_PROVIDER": "ollama", "OLLAMA_KEEP_ALIVE": "2h"}).keep_alive == "2h"
 
     assert provider_from_env({"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k"}).model == "gemini-3.5-flash-lite"
     assert provider_from_env({"LLM_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": "k"}).model == "claude-haiku-5-5"

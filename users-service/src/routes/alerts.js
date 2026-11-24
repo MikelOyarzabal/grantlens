@@ -10,6 +10,7 @@ import {
   deleteAlertSchema,
   listAlertsSchema,
   listMatchesSchema,
+  markAllSeenSchema,
   updateAlertSchema,
   updateMatchSchema,
 } from '../schemas/alerts.js';
@@ -51,6 +52,11 @@ WHERE a.id = m.alert_id AND a.user_id = $1 AND m.id = $2
 RETURNING m.id, m.alert_id, a.query_text, m.grant_id, m.title_snapshot, m.deadline_snapshot,
           m.matched_at, m.seen_at`;
 
+export const MARK_ALL_SEEN_SQL = `
+UPDATE alert_matches m SET seen_at = now()
+FROM alerts a
+WHERE a.id = m.alert_id AND a.user_id = $1 AND m.seen_at IS NULL`;
+
 // `searchUrl`: search-service, for "Comprobar ahora". `fetchImpl`: replaced in the tests.
 export default async function alertsRoutes(app, { db, searchUrl, fetchImpl }) {
   app.addHook('onRequest', requireUser);
@@ -82,6 +88,12 @@ export default async function alertsRoutes(app, { db, searchUrl, fetchImpl }) {
   app.get('/alerts/matches/count', { schema: countMatchesSchema }, async (request) => {
     const { rows: [{ unseen }] } = await db.query(COUNT_UNSEEN_SQL, [request.userId]); // prettier-ignore
     return { unseen };
+  });
+
+  // "Marcar todas como vistas".
+  app.post('/alerts/matches/seen', { schema: markAllSeenSchema }, async (request) => {
+    const { rowCount } = await db.query(MARK_ALL_SEEN_SQL, [request.userId]);
+    return { updated: rowCount };
   });
 
   app.patch('/alerts/matches/:id', { schema: updateMatchSchema }, async (request) => {

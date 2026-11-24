@@ -19,14 +19,17 @@ from __future__ import annotations
 import os
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from common.llm.prompts import (
     ANSWER_SYSTEM,
     SUMMARY_SYSTEM,
     GrantText,
+    StreamCleaner,
     answer_user_message,
     clean_summary,
+    strip_reasoning,
     summary_user_message,
 )
 
@@ -85,8 +88,28 @@ class LLMProvider(ABC):
         )
         return clean_summary(completion.text), completion
 
-    def answer(self, question: str, chunks: list[str]) -> str:
-        return self.complete(ANSWER_SYSTEM, answer_user_message(question, chunks), max_tokens=1200).text.strip()
+    def warm_up(self) -> bool:
+        """Prepare the model before the first request. Only a local model needs it (Ollama loads it
+        into the GPU); the API providers have nothing to load, so it returns False."""
+        return False
+
+    def stream(self, system: str, user: str, max_tokens: int) -> Iterator[str]:
+        """The answer in pieces as it is written. By default, all at once (Ollama overrides it)."""
+        yield self.complete(system, user, max_tokens).text
+
+    def answer(self, question: str, chunks: list[str], title: str | None = None) -> str:
+        """Assistant (task 3.5): the answer to a question about a grant, from its fragments."""
+        text = self.complete(ANSWER_SYSTEM, answer_user_message(question, chunks, title), max_tokens=600).text
+        return strip_reasoning(text).strip()
+
+    def stream_answer(self, question: str, chunks: list[str], title: str | None = None) -> Iterator[str]:
+        """The same answer, in pieces, without any reasoning the model may write first."""
+        cleaner = StreamCleaner()
+        for piece in self.stream(ANSWER_SYSTEM, answer_user_message(question, chunks, title), max_tokens=600):
+            if text := cleaner.feed(piece):
+                yield text
+        if rest := cleaner.finish():
+            yield rest
 
 
 def provider_from_env(env: dict[str, str] | None = None) -> LLMProvider | None:
@@ -100,9 +123,13 @@ def provider_from_env(env: dict[str, str] | None = None) -> LLMProvider | None:
     model = env.get("LLM_MODEL", "").strip() or DEFAULT_MODELS[name]
 
     if name == "ollama":
-        from common.llm.ollama import OllamaProvider
+        from common.llm.ollama import DEFAULT_KEEP_ALIVE, OllamaProvider
 
-        return OllamaProvider(model, env.get("OLLAMA_URL", "").strip() or "http://ollama:11434")
+        return OllamaProvider(
+            model,
+            env.get("OLLAMA_URL", "").strip() or "http://ollama:11434",
+            keep_alive=env.get("OLLAMA_KEEP_ALIVE", "").strip() or DEFAULT_KEEP_ALIVE,
+        )
     if name == "gemini":
         from common.llm.gemini import GeminiProvider
 

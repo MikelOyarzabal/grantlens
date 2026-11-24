@@ -251,6 +251,37 @@ describe('rate limit', () => {
   });
 });
 
+describe('assistant (task 3.5)', () => {
+  it('needs a session and forwards the user id to search-service', async () => {
+    const app = await gateway();
+    const payload = { bdns_code: '936969', question: '¿Pueden pedirla estudiantes de máster?' };
+    expect((await app.inject({ method: 'POST', url: '/api/assistant/chat', payload })).statusCode).toBe(401);
+
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/chat?stream=true', headers: bearer(app), payload });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().received).toMatchObject({
+      service: 'search-service',
+      method: 'POST',
+      url: '/assistant/chat?stream=true',
+      body: payload,
+    });
+    expect(res.json().received.headers['x-user-id']).toBe(ANE);
+  });
+
+  it('has its own, lower rate limit', async () => {
+    const app = await gateway({ assistantRateLimit: { max: 2, timeWindow: '1 minute' } });
+    const ask = () =>
+      app.inject({ method: 'POST', url: '/api/assistant/chat', headers: bearer(app), payload: { bdns_code: '1', question: '¿Edad?' } });
+    expect((await ask()).statusCode).toBe(200);
+    expect((await ask()).statusCode).toBe(200);
+    const res = await ask();
+    expect(res.statusCode).toBe(429);
+    expect(res.json().error.code).toBe('RATE_LIMITED');
+    // The search is not affected.
+    expect((await app.inject({ method: 'GET', url: '/api/grants/search?q=x' })).statusCode).toBe(200);
+  });
+});
+
 describe('OpenAPI and /api/docs', () => {
   it('joins the public routes of both services under /api', async () => {
     const app = await gateway();

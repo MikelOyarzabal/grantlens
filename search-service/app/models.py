@@ -97,3 +97,25 @@ class ErrorResponse(BaseModel):
     """Error format shared by every GrantLens service."""
 
     error: ErrorBody
+
+
+class AssistantRequest(BaseModel):
+    bdns_code: str = Field(pattern=r"^\d{1,10}$", examples=["936969"])
+    question: str = Field(min_length=5, max_length=500, examples=["¿Pueden pedirla estudiantes de máster?"])
+
+
+class FragmentOut(BaseModel):
+    """A fragment of the grant's official text given to the LLM, for the user to check."""
+
+    number: int = Field(description="As cited in the answer: [1], [2]...")
+    chunk_index: int = Field(description="Position of the fragment in the grant's text")
+    text: str
+    score: float = Field(description="Similarity to the question")
+
+
+class AssistantResponse(BaseModel):
+    answer: str
+    fragments: list[FragmentOut]
+    source_url: str = Field(description="Official page of the grant (BDNS)")
+    disclaimer: str = Field(description='"Orientación, no asesoramiento legal..." (always shown with the answer)')
+    model: str = Field(description="LLM that wrote the answer, e.g. ollama:qwen3:8b")

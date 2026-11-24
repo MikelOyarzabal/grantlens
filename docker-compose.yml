@@ -127,7 +127,9 @@ services:
     volumes:
       - ollama-models:/root/.ollama
     environment:
-      OLLAMA_KEEP_ALIVE: 10m        # keep the model in VRAM between summaries
+      # How long the model stays in VRAM after the last request (also sent by the app on each
+      # request). 1h by default, so the demo's first question does not wait for a reload.
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-1h}
     deploy:
       resources:
         reservations:

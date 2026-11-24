@@ -79,3 +79,13 @@ def load_grant_detail(conn: psycopg.Connection, bdns_code: str) -> dict | None:
         return None
     # Empty strings from the BDNS mean "no data".
     return {key: (None if value == "" else value) for key, value in row.items()}
+
+
+# Assistant (task 3.5): what it needs of a grant.
+ASSISTANT_GRANT_SQL = """
+SELECT bdns_code, title, text_source, source_url FROM grants WHERE bdns_code = %s
+"""
+
+
+def load_assistant_grant(conn: psycopg.Connection, code: str) -> dict | None:
+    return conn.execute(ASSISTANT_GRANT_SQL, (code,)).fetchone()

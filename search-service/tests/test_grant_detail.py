@@ -1,12 +1,11 @@
 """Tests for GET /grants/{bdns_code} and for the shape of the OpenAPI spec."""
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import db
 from app.main import app
+from fastapi.testclient import TestClient
 
 GRANT = {
     "bdns_code": "939853",
@@ -30,7 +29,7 @@ GRANT = {
     "ai_summary": None,
     "ai_summary_model": None,
     "ai_summary_at": None,
-    "updated_at": datetime(2026, 11, 13, 19, 0, tzinfo=timezone.utc),
+    "updated_at": datetime(2026, 11, 13, 19, 0, tzinfo=UTC),
 }
 
 
@@ -113,7 +112,7 @@ def spec():
 
 def test_operation_ids_are_short(spec):
     ids = {op["operationId"] for path in spec["paths"].values() for op in path.values()}
-    assert ids == {"search_grants", "get_grant", "health", "match"}
+    assert ids == {"search_grants", "get_grant", "health", "match", "chat"}
 
 
 def test_every_error_response_uses_the_common_format(spec):
@@ -130,4 +129,4 @@ def test_fastapi_default_validation_schemas_are_not_used(spec):
 
 
 def test_tags_have_descriptions(spec):
-    assert {t["name"] for t in spec["tags"]} == {"grants", "health", "internal"}
+    assert {t["name"] for t in spec["tags"]} == {"grants", "health", "internal", "assistant"}

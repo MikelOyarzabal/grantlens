@@ -289,7 +289,82 @@ export function markMatchSeen(id: string, seen = true): Promise<AlertMatch> {
   return request<AlertMatch>('PATCH', `/alerts/matches/${encodeURIComponent(id)}`, { seen });
 }
 
+export function markAllMatchesSeen(): Promise<{ updated: number }> {
+  return request('POST', '/alerts/matches/seen');
+}
+
 // "Comprobar ahora": runs the user's alerts at once, instead of waiting for the daily job.
 export function checkAlertsNow(): Promise<{ checked: number; new_matches: number }> {
   return request('POST', '/alerts/check');
+}
+
+// --- Assistant "¿Cumplo los requisitos?" (task 3.5, search-service) ---
+
+export interface AssistantFragment {
+  number: number; // as cited in the answer: [1], [2]...
+  chunk_index: number;
+  text: string;
+  score: number;
+}
+
+interface AssistantEvents {
+  onStart: (fragments: AssistantFragment[], sourceUrl: string) => void;
+  onText: (piece: string) => void;
+}
+
+// The answer arrives as it is written: one JSON object per line ("start", then "delta"s, and
+// "done" or "error"). Resolves with the whole answer.
+export async function askAssistant(bdnsCode: string, question: string, events: AssistantEvents): Promise<string> {
+  const session = getSession();
+  const headers: Record<string, string> = { Accept: 'application/x-ndjson', 'Content-Type': 'application/json' };
+  if (session) headers.Authorization = `Bearer ${session.token}`;
+  let res: Response;
+  try {
+    res = await fetch('/api/assistant/chat?stream=true', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ bdns_code: bdnsCode, question }),
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Network error');
+  }
+  if (!res.ok || !res.body) {
+    const data: unknown = await res.json().catch(() => null);
+    const error = (data as { error?: { code?: string; message?: string } } | null)?.error;
+    if (res.status === 401 && session) clearSession();
+    throw new ApiError(res.status, error?.code ?? 'HTTP_ERROR', error?.message ?? res.statusText);
+  }
+
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  let answer = '';
+  const handle = (line: string): boolean => {
+    if (!line.trim()) return false;
+    const event = JSON.parse(line) as { type: string; [key: string]: unknown };
+    if (event.type === 'start') events.onStart(event.fragments as AssistantFragment[], event.source_url as string);
+    if (event.type === 'delta') {
+      answer += event.text as string;
+      events.onText(event.text as string);
+    }
+    if (event.type === 'error') throw new ApiError(503, (event.code as string) ?? 'SERVICE_UNAVAILABLE', String(event.message));
+    return event.type === 'done';
+  };
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      let newline: number;
+      while ((newline = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, newline);
+        buffer = buffer.slice(newline + 1);
+        if (handle(line)) return answer.trim();
+      }
+    }
+    handle(buffer);
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    throw new ApiError(0, 'NETWORK_ERROR', 'The answer was cut off');
+  }
+  return answer.trim();
 }

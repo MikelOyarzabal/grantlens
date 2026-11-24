@@ -66,6 +66,13 @@ The model is downloaded only by that `ollama pull`, once: it is kept in the `oll
 
 `OLLAMA_URL=http://ollama:11434` (the default). Check that it uses the GPU: `docker compose exec ollama ollama ps` must say `100% GPU` after a summary.
 
+**Keeping the model loaded (for the demo).** Loading `qwen3:8b` into the GPU takes about 10 s, so two things avoid that wait:
+
+- `OLLAMA_KEEP_ALIVE` (in `.env`, `1h` by default) says how long Ollama keeps the model in the GPU after the last summary or question. The app sends it with every request, and the `ollama` container uses it as its default. Other values: `30m`, `-1` (never unload) or `0` (unload after each request, to free the GPU memory, about 6 GB, for something else).
+- When search-service starts with `LLM_PROVIDER=ollama`, it warms the model up in the background: it loads it and asks for a one-token answer with the assistant's prompt, because on the GPU the first answer is slow even with the model loaded. It retries for about 2 minutes while Ollama starts. Its log says `LLM ollama:qwen3:8b loaded in N s`; searches work meanwhile. With `gemini` or `anthropic` there is nothing to load. Measured on an RTX 4060 Laptop: the first question after starting went from 19.6 s to 1.5 s.
+
+So start the `ollama` profile **before or together with** the rest (`docker compose --profile ollama up -d`) and check `docker compose exec ollama ollama ps`: `UNTIL` shows when the model will be unloaded. If Ollama was started more than 2 minutes after search-service, or the model was unloaded, the first question loads it again (about 10 s more); `docker compose restart search-service` loads it right away.
+
 If `ollama pull` fails because the network blocks Ollama's download servers, pull the same model from the official Qwen repository on Hugging Face and give it the usual name:
 
 ```bash
@@ -89,6 +96,13 @@ ollama cp hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M qwen3:8b
 ```
 
 Then set `OLLAMA_URL=http://host.docker.internal:11434` in `.env` and do not start the `ollama` profile. Without a GPU it works, but each summary takes much longer; a smaller model (`ollama pull qwen3:4b` and `LLM_MODEL=qwen3:4b`) is faster.
+
+### Assistant "¿Cumplo los requisitos?"
+
+The grant detail page has an assistant (for logged-in users) that answers questions about the
+grant from the most relevant fragments of its official text, and shows those fragments. It uses
+the same `LLM_PROVIDER`; with `ollama`, start the `ollama` profile first. Nine example questions
+and how the answers were checked: [docs/assistant-eval.md](docs/assistant-eval.md).
 
 ### Generating summaries by hand
 
