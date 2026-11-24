@@ -32,7 +32,7 @@ import argparse
 import logging
 import os
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -52,14 +52,12 @@ log = logging.getLogger("ingestion-worker")
 TIMEZONE = "Europe/Madrid"
 
 
-def days_to_fetch(
-    conn: psycopg.Connection, env: dict[str, str] = os.environ, now: datetime | None = None
-) -> int:
+def days_to_fetch(conn: psycopg.Connection, env: dict[str, str] = os.environ, now: datetime | None = None) -> int:
     initial = int(env.get("INGEST_INITIAL_DAYS", "30"))
     if conn.execute("SELECT NOT EXISTS (SELECT 1 FROM grants)").fetchone()[0]:
         return initial
     last_ok_started_at, _ = runs.last_ok_run(conn)
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     return runs.days_since(last_ok_started_at, now, int(env.get("INGEST_UPDATE_DAYS", "14")), initial)
 
 
@@ -162,7 +160,7 @@ def catch_up_due(conn: psycopg.Connection, now: datetime | None = None) -> bool:
     if interrupted:
         log.warning("Marked %s interrupted ingestion run(s) as failed", interrupted)
 
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     _, last_ok_at = runs.last_ok_run(conn)
     if not runs.needs_catch_up(last_ok_at, now):
         log.debug("Last successful ingestion: %s; no catch-up needed", last_ok_at)

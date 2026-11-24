@@ -1,13 +1,12 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.main import app
 from app.routes import health
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
-LAST_OK = datetime(2026, 11, 17, 3, 58, tzinfo=timezone.utc)
+LAST_OK = datetime(2026, 11, 17, 3, 58, tzinfo=UTC)
 
 
 @pytest.fixture

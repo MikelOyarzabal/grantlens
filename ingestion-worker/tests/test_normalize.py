@@ -5,7 +5,6 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-
 from worker.normalize import (
     UPSERT_SQL,
     compute_status,
@@ -105,9 +104,7 @@ def test_map_beneficiaries():
 
 
 def test_strip_html_handles_entities_and_word_bullets():
-    assert strip_html("<p>Plazo: 15&nbsp;d&iacute;as</p><p>&#61623; Requisito</p>") == (
-        "Plazo: 15 días\n• Requisito"
-    )
+    assert strip_html("<p>Plazo: 15&nbsp;d&iacute;as</p><p>&#61623; Requisito</p>") == ("Plazo: 15 días\n• Requisito")
     assert strip_html("") is None
 
 
@@ -124,8 +121,9 @@ def test_upsert_never_overwrites_ai_summary():
 def test_communities_match_the_shared_region_list():
     from typing import get_args
 
-    from common.models import Region
     from worker.normalize import COMMUNITIES, NATIONAL
+
+    from common.models import Region
 
     assert set(COMMUNITIES.values()) | {NATIONAL} == set(get_args(Region))
 

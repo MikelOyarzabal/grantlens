@@ -4,7 +4,6 @@ import io
 
 import httpx
 from pypdf import PdfWriter
-
 from worker.bdns import BdnsClient, BdnsError
 from worker.chunk_embed import GrantToIndex, build_text
 from worker.pdf_text import MAX_CHARS, choose_documents, document_rank, extract_text, fill_pdf_texts

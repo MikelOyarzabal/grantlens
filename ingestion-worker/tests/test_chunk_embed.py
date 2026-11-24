@@ -4,12 +4,12 @@ Qdrant runs in memory (QdrantClient(":memory:")) and the embedder is a fake one,
 so no server, model download or database is needed."""
 
 import hashlib
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
+from itertools import pairwise
 
 import pytest
 from qdrant_client import QdrantClient
 from qdrant_client import models as qm
-
 from worker.chunk_embed import (
     COLLECTION,
     GrantToIndex,
@@ -89,7 +89,9 @@ def test_fields_text_when_there_is_no_extract():
 
 
 def test_extract_text_when_there_is_one():
-    text, source = build_text(grant(full_text="Primero. Beneficiarios. Alumnos universitarios...", deadline=date(2026, 11, 30)))
+    text, source = build_text(
+        grant(full_text="Primero. Beneficiarios. Alumnos universitarios...", deadline=date(2026, 11, 30))
+    )
 
     assert source == "extract"
     assert "Plazo: hasta el 30/11/2026" in text
@@ -111,7 +113,7 @@ def test_long_text_is_split_with_overlap_and_whole_words():
     assert len(chunks) > 5
     assert all(len(c) <= 800 for c in chunks)
     assert all(c.split()[0] in words and c.split()[-1] in words for c in chunks)  # no cut words
-    for previous, current in zip(chunks, chunks[1:]):
+    for previous, current in pairwise(chunks):
         assert current.split()[0] in previous.split()  # consecutive chunks overlap
     assert chunks[0].startswith("palabra0000") and chunks[-1].endswith("palabra0399")
 
@@ -128,7 +130,7 @@ def test_indexes_chunks_with_payload(qdrant):
     assert len(points) == results[0].chunks
     assert points[0].payload["region"] == "La Rioja"
     assert points[0].payload["beneficiary_types"] == ["persona_fisica"]
-    assert points[0].payload["deadline"] == datetime(2026, 11, 30, tzinfo=timezone.utc).timestamp()
+    assert points[0].payload["deadline"] == datetime(2026, 11, 30, tzinfo=UTC).timestamp()
     assert points[0].payload["chunk_text"].startswith("Becas de iniciación")
 
 

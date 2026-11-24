@@ -18,7 +18,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timezone
+from datetime import UTC, date, datetime, time
 from functools import lru_cache
 
 from qdrant_client import QdrantClient
@@ -69,7 +69,7 @@ def get_embedder() -> Embedder:
 
 def _timestamp(day: date) -> int:
     # Same convention as chunk_embed.py: midnight UTC of that day.
-    return int(datetime.combine(day, time(), tzinfo=timezone.utc).timestamp())
+    return int(datetime.combine(day, time(), tzinfo=UTC).timestamp())
 
 
 def build_filter(filters: Filters) -> qm.Filter | None:

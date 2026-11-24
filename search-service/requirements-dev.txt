@@ -2,3 +2,5 @@
 pytest>=8,<10
 # TestClient: Starlette 1.x deprecates plain httpx in favour of httpx2
 httpx2>=2.16,<3
+# Lint and format (ruff.toml at the repository root)
+ruff==0.17.6

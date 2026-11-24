@@ -23,7 +23,7 @@ import logging
 import os
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, time, timezone
+from datetime import UTC, date, datetime, time
 
 from qdrant_client import QdrantClient
 from qdrant_client import models as qm
@@ -99,7 +99,7 @@ def build_text(grant: GrantToIndex) -> tuple[str, str]:
 
 def text_hash(model_name: str, text: str) -> str:
     # The model is included so that changing EMBEDDING_MODEL re-indexes everything.
-    return hashlib.sha256(f"{model_name}\n{text}".encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{model_name}\n{text}".encode()).hexdigest()
 
 
 def split_into_chunks(text: str, size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP) -> list[str]:
@@ -133,9 +133,7 @@ def ensure_collection(qdrant: QdrantClient, dimension: int) -> None:
                 "Delete the collection to re-index with the new model."
             )
         return
-    qdrant.create_collection(
-        COLLECTION, vectors_config=qm.VectorParams(size=dimension, distance=qm.Distance.COSINE)
-    )
+    qdrant.create_collection(COLLECTION, vectors_config=qm.VectorParams(size=dimension, distance=qm.Distance.COSINE))
     for field, schema in [
         ("grant_id", qm.PayloadSchemaType.KEYWORD),
         ("region", qm.PayloadSchemaType.KEYWORD),
@@ -146,7 +144,7 @@ def ensure_collection(qdrant: QdrantClient, dimension: int) -> None:
 
 
 def _timestamp(day: date | None) -> int | None:
-    return int(datetime.combine(day, time(), tzinfo=timezone.utc).timestamp()) if day else None
+    return int(datetime.combine(day, time(), tzinfo=UTC).timestamp()) if day else None
 
 
 def point_id(bdns_code: str, chunk_index: int) -> str:
@@ -173,9 +171,7 @@ class IndexResult:
     chunks: int
 
 
-def index_grants(
-    grants: list[GrantToIndex], qdrant: QdrantClient, embedder: Embedder
-) -> list[IndexResult]:
+def index_grants(grants: list[GrantToIndex], qdrant: QdrantClient, embedder: Embedder) -> list[IndexResult]:
     """Embed every grant whose text changed. Returns what was (re)indexed."""
     ensure_collection(qdrant, embedder.dimension)
     results: list[IndexResult] = []
@@ -242,9 +238,7 @@ def run(conn, qdrant: QdrantClient, embedder: Embedder) -> list[IndexResult]:
     results = index_grants(grants, qdrant, embedder)
     # Qdrant first, then the hash: if something fails in between, the next run re-indexes.
     save_results(conn, results)
-    log.info(
-        "Indexed %s of %s grants (%s chunks)", len(results), len(grants), sum(r.chunks for r in results)
-    )
+    log.info("Indexed %s of %s grants (%s chunks)", len(results), len(grants), sum(r.chunks for r in results))
     return results
 
 

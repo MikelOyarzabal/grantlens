@@ -28,26 +28,51 @@ API = "http://localhost:8000/grants/search"
 
 # (id, query, search parameters, regex that a relevant grant has in its title or extract)
 QUERIES = [
-    (1, "soy estudiante de máster en Bilbao y quiero irme de Erasmus", {"region": "País Vasco"},
-     r"erasmus|movilidad|estancias? en el extranjero|intercambio"),
-    (2, "becas para estudiar música en un conservatorio", {},
-     r"conservatori|m[uú]sica|ense[nñ]anzas art[ií]sticas"),
-    (3, "ayudas para el alquiler de vivienda para jóvenes", {},
-     r"alquiler|arrendamiento|bono alquiler"),
-    (4, "subvención a empresas por contratar a personas desempleadas", {},
-     r"contrataci[oó]n|contratar|desemplead"),
-    (5, "ayudas para asociaciones que organizan festivales y actividades culturales", {"beneficiary": "asociacion"},
-     r"festival|actividades culturales|programaci[oó]n cultural"),
-    (6, "quiero montar mi propio negocio como autónomo", {},
-     r"emprend|autoemple|aut[oó]nom|inicio de actividad|creaci[oó]n de empresas"),
-    (7, "ayudas para jóvenes agricultores que se incorporan al campo", {},
-     r"j[oó]ven(es)? agricult|relevo generacional|incorporaci[oó]n de j[oó]venes|primera instalaci[oó]n"),
-    (8, "contrato predoctoral para hacer el doctorado", {},
-     r"predoctoral|doctorad|formaci[oó]n de personal investigador|FPI|FPU"),
-    (9, "ayudas para personas con discapacidad o en situación de dependencia", {"beneficiary": "persona_fisica"},
-     r"discapacidad|dependencia|diversidad funcional"),
-    (10, "ayudas para el comedor escolar y los libros de texto de mis hijos", {},
-     r"comedor|libros de texto|material escolar|material did[aá]ctico"),
+    (
+        1,
+        "soy estudiante de máster en Bilbao y quiero irme de Erasmus",
+        {"region": "País Vasco"},
+        r"erasmus|movilidad|estancias? en el extranjero|intercambio",
+    ),
+    (2, "becas para estudiar música en un conservatorio", {}, r"conservatori|m[uú]sica|ense[nñ]anzas art[ií]sticas"),
+    (3, "ayudas para el alquiler de vivienda para jóvenes", {}, r"alquiler|arrendamiento|bono alquiler"),
+    (4, "subvención a empresas por contratar a personas desempleadas", {}, r"contrataci[oó]n|contratar|desemplead"),
+    (
+        5,
+        "ayudas para asociaciones que organizan festivales y actividades culturales",
+        {"beneficiary": "asociacion"},
+        r"festival|actividades culturales|programaci[oó]n cultural",
+    ),
+    (
+        6,
+        "quiero montar mi propio negocio como autónomo",
+        {},
+        r"emprend|autoemple|aut[oó]nom|inicio de actividad|creaci[oó]n de empresas",
+    ),
+    (
+        7,
+        "ayudas para jóvenes agricultores que se incorporan al campo",
+        {},
+        r"j[oó]ven(es)? agricult|relevo generacional|incorporaci[oó]n de j[oó]venes|primera instalaci[oó]n",
+    ),
+    (
+        8,
+        "contrato predoctoral para hacer el doctorado",
+        {},
+        r"predoctoral|doctorad|formaci[oó]n de personal investigador|FPI|FPU",
+    ),
+    (
+        9,
+        "ayudas para personas con discapacidad o en situación de dependencia",
+        {"beneficiary": "persona_fisica"},
+        r"discapacidad|dependencia|diversidad funcional",
+    ),
+    (
+        10,
+        "ayudas para el comedor escolar y los libros de texto de mis hijos",
+        {},
+        r"comedor|libros de texto|material escolar|material did[aá]ctico",
+    ),
 ]
 
 # Same filters as /grants/search with include_closed=false (PLAN.md section 6).
@@ -117,8 +142,10 @@ def calibrate(conn: psycopg.Connection) -> None:
         queries = {q for s, q in good_scores if s >= threshold}
         passing = [q for q, b in nonsense_best if b >= threshold]
         flag = f"  <- passes: {passing}" if passing else ""
-        print(f"   min {threshold:.2f}: keeps {len(kept)}/{len(good_scores)} good hits, "
-              f"{len(queries)} queries with at least one{flag}")
+        print(
+            f"   min {threshold:.2f}: keeps {len(kept)}/{len(good_scores)} good hits, "
+            f"{len(queries)} queries with at least one{flag}"
+        )
 
 
 def main() -> None:
@@ -139,8 +166,10 @@ def main() -> None:
                 print(f"   sql  {code} [{region}, {status}] {title[:110]}")
             for i, hit in enumerate(search(query, params), 1):
                 mark = "*" if hit["bdns_code"] in candidates else " "
-                print(f" {i}.{mark} {hit['bdns_code']} [{hit['region']}, {hit['status']}] "
-                      f"{hit['score']:.3f} {hit['title'][:110]}")
+                print(
+                    f" {i}.{mark} {hit['bdns_code']} [{hit['region']}, {hit['status']}] "
+                    f"{hit['score']:.3f} {hit['title'][:110]}"
+                )
 
 
 if __name__ == "__main__":

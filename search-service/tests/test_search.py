@@ -3,13 +3,12 @@
 from datetime import date
 
 import pytest
-from fastapi.testclient import TestClient
-from qdrant_client import QdrantClient
-from qdrant_client import models as qm
-
 from app import db, search
 from app.main import app
 from app.search import Filters, build_filter, effective_deadline_after, make_snippet, search_chunks
+from fastapi.testclient import TestClient
+from qdrant_client import QdrantClient
+from qdrant_client import models as qm
 
 # Fixed dates far from today, so the tests keep working as time passes.
 OPEN = date(2099, 12, 1)
@@ -194,5 +193,12 @@ def test_invalid_parameters_use_the_common_error_format(client, params):
 def test_search_is_in_openapi(client):
     spec = client.get("/openapi.json").json()
     operation = spec["paths"]["/grants/search"]["get"]
-    assert {p["name"] for p in operation["parameters"]} == {"q", "region", "beneficiary", "deadline_after", "include_closed", "limit"}
+    assert {p["name"] for p in operation["parameters"]} == {
+        "q",
+        "region",
+        "beneficiary",
+        "deadline_after",
+        "include_closed",
+        "limit",
+    }
     assert "ErrorResponse" in operation["responses"]["422"]["content"]["application/json"]["schema"]["$ref"]

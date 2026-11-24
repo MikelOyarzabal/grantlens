@@ -1,15 +1,14 @@
 """Tests for the worker entry point: schedule, days window, run bookkeeping, catch-up and lock."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-
 from worker import main, runs
 from worker.normalize import SaveStats
 
 MADRID = ZoneInfo("Europe/Madrid")
-NOW = datetime(2026, 11, 17, 15, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 17, 15, 0, tzinfo=UTC)
 ENV = {"INGEST_INITIAL_DAYS": "30", "INGEST_UPDATE_DAYS": "14"}
 
 
@@ -157,7 +156,9 @@ def test_catch_up_job_runs_an_ingestion_only_when_due(monkeypatch, hours_ago, ru
     monkeypatch.setenv("GRANTS_DB_URL", "postgresql://test")
     monkeypatch.setattr(main.psycopg, "connect", lambda url, autocommit: db)
     monkeypatch.setattr(main, "ingest_once", lambda days=None: started.append(True))
-    monkeypatch.setattr(main, "datetime", type("FrozenDatetime", (datetime,), {"now": staticmethod(lambda tz=None: NOW)}))
+    monkeypatch.setattr(
+        main, "datetime", type("FrozenDatetime", (datetime,), {"now": staticmethod(lambda tz=None: NOW)})
+    )
 
     main.catch_up_job()
 

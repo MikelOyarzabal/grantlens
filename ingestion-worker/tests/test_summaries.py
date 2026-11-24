@@ -2,9 +2,10 @@
 
 from datetime import date
 
+from worker import summaries
+
 from common.llm.prompts import MalformedSummary
 from common.llm.provider import Completion, LLMError, LLMUnavailable
-from worker import summaries
 
 
 class FakeDB:

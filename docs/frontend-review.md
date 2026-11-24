@@ -213,3 +213,36 @@ Nada que cambiar: no hay imágenes LCP, fuentes web ni scripts de terceros; `ind
 - Tipografía fluida con `clamp(rem + vw)` y máximo ≤ 2,5 × mínimo; `text-wrap: balance`/`pretty`; `100dvh`; `@media` con sintaxis de rango en `rem`; `gap` en flex/grid; `rotate`/`translate` individuales en animaciones; `color-mix()` en `srgb` (no en `oklch`).
 - Objetivos táctiles de 44 px (36 px el pequeño, por encima de 24 px); contraste AA documentado; borde de campos a 3,6:1 (WCAG 1.4.11).
 - View Transitions: detección de `startViewTransition`, sin animación en la primera carga ni con `prefers-reduced-motion`, `::view-transition-*` con `animation: none` en `reduce`, `view-transition-name` único (`page`) y solo en `<main>`, animación de `opacity` + `translate`, y el foco se mueve al contenedor de la página nueva (`tabindex="-1"`) cuando termina la actualización del DOM, como pide la guía.
+
+## Auditoría con axe-core (tarea 4.1, 24 nov)
+
+`axe-core` 4.14.1 instalado por npm como dependencia de desarrollo del cliente (versión exacta), con las reglas de WCAG 2.0, 2.1 y 2.2 A/AA y las *best practices* de axe.
+
+### En los tests (Vitest + jsdom)
+
+`client/tests/a11y.test.ts` abre cada página de la app real (la cabecera, el menú y el pie de `index.html`, y las rutas de `main.ts`) con una API falsa, y falla si axe encuentra alguna violación en el documento entero:
+
+| Página | Estados |
+| --- | --- |
+| Búsqueda | sin buscar; con 3 resultados (abierta, sin fecha, cerrada) y los filtros abiertos; sin resultados; servicio caído |
+| Detalle | con resumen IA, sin sesión; con sesión, una respuesta del asistente y sus fragmentos desplegados; anulada; "Convocatoria no encontrada" |
+| Mis ayudas | con guardadas, próximos plazos, alertas y novedades; sin nada guardado |
+| Entrar y Crear cuenta | vacíos, y tras enviarlos vacíos (con los errores de cada campo) |
+| 404 | "Página no encontrada" |
+
+Un test de control mete un campo sin etiqueta y una imagen sin `alt` y comprueba que axe los detecta, para que la auditoría no pueda pasar en vacío por un fallo de montaje. **Resultado: 0 violaciones**; no ha hecho falta cambiar el cliente.
+
+jsdom no maqueta ni pinta la página, así que el contraste (`color-contrast`) se desactiva en estos tests y se comprueba en un navegador real.
+
+### En Chrome, con datos reales
+
+Con `npm run dev` (Vite reenvía `/api` al gateway de Docker), axe-core se carga en la página desde `/node_modules/axe-core/axe.min.js`, servido por Vite (sin CDN), y se ejecuta con todas las reglas, contraste incluido, en: búsqueda (sin buscar, con resultados y con los filtros abiertos), detalle de 936969 (con resumen y con una respuesta real del asistente de qwen3:8b), 940328 (anulada), `/grants/1`, Mis ayudas (una guardada, una alerta y 20 novedades), Entrar y Crear cuenta (vacíos y con errores) y la 404. **0 violaciones; 0 textos con contraste "por revisar"**; entre 11 y 119 textos con el contraste comprobado en cada página. Usuario de prueba borrado.
+
+Para repetirlo: abrir `http://localhost:5173`, y en la consola de DevTools:
+
+```js
+await import('/node_modules/axe-core/axe.min.js'); // define window.axe
+(await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })).violations
+```
+
+axe detecta automáticamente una parte de los problemas (en torno a un tercio de los criterios de WCAG). El resto (orden del foco, anuncios de los lectores de pantalla, zoom al 200 %, 320 px) se revisó a mano en la 2.8, la 3.3 y la 3.5.

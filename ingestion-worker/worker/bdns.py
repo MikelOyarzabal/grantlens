@@ -44,9 +44,7 @@ RETRY_STATUSES = {429, 500, 502, 503, 504}
 # Titles of grants given directly to a named entity, which a user cannot apply for.
 # Compared without accents and in upper case. Used only to skip detail calls; the
 # final decision is made with `tipoConvocatoria` from the detail.
-_DIRECT_GRANT_TITLE = re.compile(
-    r"^(CONVENIO|SN |S\.N\.|ADENDA)|NOMINATIVA|CONCESION DIRECTA|SUBVENCION DIRECTA"
-)
+_DIRECT_GRANT_TITLE = re.compile(r"^(CONVENIO|SN |S\.N\.|ADENDA)|NOMINATIVA|CONCESION DIRECTA|SUBVENCION DIRECTA")
 
 
 class BdnsError(Exception):
@@ -259,9 +257,7 @@ class BdnsClient:
         if self.cache_dir is None:
             return
         self.cache_dir.mkdir(parents=True, exist_ok=True)
-        (self.cache_dir / f"{name}.json").write_text(
-            json.dumps(data, ensure_ascii=False), encoding="utf-8"
-        )
+        (self.cache_dir / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
 def client_from_env() -> BdnsClient:

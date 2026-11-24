@@ -1,0 +1,16 @@
+# Ruff (lint and format) for the Python code: common/, search-service/ and ingestion-worker/.
+# Run from the repository root: `ruff check .` and `ruff format --check .`
+target-version = "py312"
+line-length = 120
+extend-exclude = ["**/.venv", "**/.cache"]
+
+[lint]
+# pycodestyle errors, Pyflakes, import order, pyupgrade and common bugs (flake8-bugbear)
+select = ["E", "F", "I", "UP", "B"]
+# Long lines: `ruff format` keeps the code within 120 characters; the only longer lines are
+# prompt texts and test data, which read better unbroken.
+ignore = ["E501"]
+
+[lint.flake8-bugbear]
+# FastAPI's dependency injection: `conn = Depends(db.get_conn)` is the documented idiom.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]

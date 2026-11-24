@@ -80,10 +80,7 @@ class SummaryStats:
     def __str__(self) -> str:
         avg = f", {sum(self.seconds) / len(self.seconds):.1f} s each" if self.seconds else ""
         stop = f"; stopped: {self.stopped}" if self.stopped else ""
-        return (
-            f"{self.done} AI summaries written, {self.needs_review} need review, "
-            f"{self.failed} failed{avg}{stop}"
-        )
+        return f"{self.done} AI summaries written, {self.needs_review} need review, {self.failed} failed{avg}{stop}"
 
 
 def limit_from_env(env: dict[str, str] | None = None) -> int:
@@ -96,8 +93,14 @@ def pending_grants(conn: psycopg.Connection, limit: int, code: str | None = None
     rows = conn.execute(sql, {"limit": limit, "code": code}).fetchall()
     return [
         GrantText(
-            bdns_code=r[0], title=r[1], issuing_body=r[2], region=r[3], deadline=r[4],
-            deadline_text=r[5], budget_eur=float(r[6]) if r[6] is not None else None, text=r[7] or "",
+            bdns_code=r[0],
+            title=r[1],
+            issuing_body=r[2],
+            region=r[3],
+            deadline=r[4],
+            deadline_text=r[5],
+            budget_eur=float(r[6]) if r[6] is not None else None,
+            text=r[7] or "",
         )  # fmt: skip
         for r in rows
     ]
@@ -125,9 +128,9 @@ def generate_summaries(
     on_summary=None,
 ) -> SummaryStats:
     """Summarise up to `limit` pending grants. A grant whose summary fails is left for the next
-    run; an unreachable LLM stops the step. `on_summary(grant, summary, completion)` is called
-    after each one (the command line prints them), with the problems found by the fact
-check (empty if it passed)."""
+        run; an unreachable LLM stops the step. `on_summary(grant, summary, completion)` is called
+        after each one (the command line prints them), with the problems found by the fact
+    check (empty if it passed)."""
     stats = SummaryStats()
     for grant in pending_grants(conn, limit, code):
         try:
@@ -202,14 +205,13 @@ def main() -> None:
     from worker import runs  # the ingestion's lock: never two writers at once
 
     with psycopg.connect(os.environ["GRANTS_DB_URL"], autocommit=True) as conn:
-        if not args.dry_run and not conn.execute(
-            "SELECT pg_try_advisory_lock(%s)", (runs.INGEST_LOCK_ID,)
-        ).fetchone()[0]:
+        if (
+            not args.dry_run
+            and not conn.execute("SELECT pg_try_advisory_lock(%s)", (runs.INGEST_LOCK_ID,)).fetchone()[0]
+        ):
             raise SystemExit("An ingestion run is in progress; try again when it ends")
         started = time.monotonic()
-        stats = generate_summaries(
-            conn, provider, args.limit, save=not args.dry_run, code=args.code, on_summary=show
-        )
+        stats = generate_summaries(conn, provider, args.limit, save=not args.dry_run, code=args.code, on_summary=show)
     print(f"\n{provider.label}: {stats} ({time.monotonic() - started:.0f} s in total)"
           f"{' (dry run: nothing saved)' if args.dry_run else ''}")  # fmt: skip
 

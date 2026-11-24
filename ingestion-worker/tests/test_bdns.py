@@ -7,7 +7,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-
 from worker.bdns import BdnsClient, BdnsError, bdns_date, looks_like_direct_grant
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -73,7 +72,10 @@ def test_title_prefilter(title, expected):
 def test_fetch_follows_pages_and_keeps_only_competitive_calls():
     fake = FakeBdns(
         pages={
-            0: page([item("939853", "Becas de iniciación a la investigación"), item("1", "SN a la Asociación X")], last=False),
+            0: page(
+                [item("939853", "Becas de iniciación a la investigación"), item("1", "SN a la Asociación X")],
+                last=False,
+            ),
             1: page([item("940617", "Ayudas a la tauromaquia"), item("404", "Ayudas que ya no existen")]),
         },
         details={"939853": COMPETITIVE, "940617": DIRECT},

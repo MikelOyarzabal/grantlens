@@ -56,7 +56,9 @@ def test_a_date_without_year_matches_by_day_and_month():
 
 def test_amounts_after_a_leader_of_dots_are_found():
     # Real case (grant 939592): the amounts are written after a line of dots.
-    source = "Para gastos de inversión..........1000 €  Para gastos corrientes.......600 € Hasta 70 Km....103,00 €/curso"
+    source = (
+        "Para gastos de inversión..........1000 €  Para gastos corrientes.......600 € Hasta 70 Km....103,00 €/curso"
+    )
     summary = "- Cuánto: máximo 1.000 € para inversión, 600 € para gastos corrientes y 103 € por curso"
     assert unsupported_facts(summary, source) == []
     # But the digits after a decimal point are not a number of their own: "8.510,08" gives no "08".

@@ -1,7 +1,6 @@
 """Tests for the region rule: 'España' only for State grants; local ones placed by their body."""
 
 import pytest
-
 from worker import regions
 from worker.regions import build_catalog, community_from_body, map_region
 
@@ -70,7 +69,10 @@ def test_local_and_regional_grants_tagged_spain_get_their_community(organo, expe
         (SPAIN, body("LOCAL", "MIERES")),  # in two provinces
         (SPAIN, body("OTROS", "UNIVERSIDAD DE ALCALÁ")),  # "ALCALÁ" is not a known place
         (SPAIN, body("OTROS", "FUNDACIÓN BIODIVERSIDAD")),  # no place in the name
-        ([{"descripcion": "ES300 - Madrid"}, {"descripcion": "ES424 - Guadalajara"}], body("OTROS", "UNIVERSIDAD DE ALCALÁ")),
+        (
+            [{"descripcion": "ES300 - Madrid"}, {"descripcion": "ES424 - Guadalajara"}],
+            body("OTROS", "UNIVERSIDAD DE ALCALÁ"),
+        ),
         ([], {}),  # no data at all
     ],
 )

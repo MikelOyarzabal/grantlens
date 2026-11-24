@@ -1,13 +1,13 @@
 """Tests for POST /internal/match (task 3.3): new grants only, minimum score, no closed ones."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import db, search
 from app.main import app
 from app.routes import internal
+from fastapi.testclient import TestClient
+
 from tests.test_search import GRANTS, FakeEmbedder, qdrant  # noqa: F401  (qdrant is a fixture)
 
 SINCE = "2026-11-20T00:00:00Z"
@@ -44,7 +44,7 @@ def test_only_new_grants_above_the_minimum_score_are_matched(client):
     # too); 400 and 600 are not new. The fake vectors: see test_search.CHUNKS.
     assert [m["bdns_code"] for m in body["matches"]] == ["100", "300", "200", "500"]
     assert body["min_score"] == internal.DEFAULT_MIN_SCORE
-    assert seen["since"] == datetime(2026, 11, 20, tzinfo=timezone.utc)
+    assert seen["since"] == datetime(2026, 11, 20, tzinfo=UTC)
     assert set(body["matches"][0]) == {"bdns_code", "title", "issuing_body", "region", "deadline", "status", "score"}
 
 
@@ -82,7 +82,14 @@ def test_closed_grants_are_never_matched(client, monkeypatch):
     assert [m["bdns_code"] for m in match(http).json()["matches"]] == ["100"]
 
 
-@pytest.mark.parametrize("body", [{"query_text": "x", "since": SINCE}, {"query_text": "becas"}, {"query_text": "becas", "since": SINCE, "filters": {"region": "Marte"}}])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"query_text": "x", "since": SINCE},
+        {"query_text": "becas"},
+        {"query_text": "becas", "since": SINCE, "filters": {"region": "Marte"}},
+    ],
+)
 def test_invalid_bodies_use_the_common_error_format(client, body):
     http, _ = client
     res = http.post("/internal/match", json=body)

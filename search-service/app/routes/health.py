@@ -65,6 +65,4 @@ def health(response: Response) -> HealthResponse:
     status: Status = "ok" if all(value == "ok" for value in checks.values()) else "error"
     if status == "error":
         response.status_code = 503
-    return HealthResponse(
-        status=status, service="search-service", checks=checks, last_ingest_ok_at=last_ingest_ok_at()
-    )
+    return HealthResponse(status=status, service="search-service", checks=checks, last_ingest_ok_at=last_ingest_ok_at())
