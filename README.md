@@ -15,6 +15,7 @@ Individual project for the DASW course (Universidad de Deusto, 2026). It is a wo
 - [Requirements](#requirements)
 - [Quick start (Windows, PowerShell)](#quick-start-windows-powershell)
 - [What happens the first time](#what-happens-the-first-time)
+- [Demo data: start in minutes, without the BDNS](#demo-data-start-in-minutes-without-the-bdns)
 - [AI summaries and the assistant (LLM)](#ai-summaries-and-the-assistant-llm)
 - [Client development with hot reload](#client-development-with-hot-reload)
 - [Tests](#tests)
@@ -54,32 +55,45 @@ Microservices behind an API gateway. The browser only talks to the gateway, and 
 
 ```mermaid
 flowchart LR
-  browser["Browser<br/>SPA: HTML5 + TypeScript"] -->|"HTTP :8080"| gateway
+  browser["Browser<br/>SPA · HTML5 + TypeScript"]
 
-  subgraph docker["Docker network (only the gateway publishes a port)"]
-    gateway["gateway<br/>Node.js · Fastify<br/>routing · JWT · rate limit · Swagger UI"]
-    users["users-service<br/>Node.js · Fastify"]
-    search["search-service<br/>Python · FastAPI"]
-    worker["ingestion-worker<br/>Python · APScheduler"]
-    usersdb[("users-db<br/>PostgreSQL")]
-    grantsdb[("grants-db<br/>PostgreSQL")]
-    qdrant[("Qdrant<br/>vectors")]
-    ollama["ollama (optional)<br/>local LLM on the GPU"]
+  subgraph docker["Docker network · only the gateway publishes a port"]
+    gateway["gateway :8080<br/>Node.js · Fastify<br/>single entry point<br/>JWT · rate limit"]
 
-    gateway -->|REST| users
-    gateway -->|REST| search
-    users -->|"REST /internal/match"| search
-    users --> usersdb
-    search --> grantsdb
-    search --> qdrant
-    worker --> grantsdb
-    worker --> qdrant
-    search -.-> ollama
-    worker -.-> ollama
+    subgraph services["Services"]
+      users["users-service<br/>Node.js · Fastify"]
+      search["search-service<br/>Python · FastAPI"]
+      worker["ingestion-worker<br/>Python · APScheduler"]
+    end
+
+    subgraph data["Data"]
+      usersdb[("users-db<br/>PostgreSQL")]
+      subgraph grantsdata["grants data"]
+        grantsdb[("grants-db<br/>PostgreSQL")]
+        qdrant[("Qdrant<br/>vectors")]
+      end
+    end
   end
 
-  worker -->|"HTTPS, 1 request/s"| bdns["BDNS API<br/>infosubvenciones.es"]
+  subgraph external["External"]
+    llm["LLM, optional<br/>Ollama (local) or<br/>Gemini / Claude API"]
+    bdns["BDNS API<br/>infosubvenciones.es"]
+  end
+
+  browser -->|HTTP| gateway
+  gateway -->|REST| users
+  users -->|SQL| usersdb
+  gateway -->|REST| search
+  search -->|SQL| grantsdata
+  gateway ~~~ worker
+  worker -->|SQL| grantsdata
+  qdrant ~~~ bdns
+  search -.-> llm
+  worker -.-> llm
+  worker -->|HTTPS| bdns
 ```
+
+Arrows go from the caller to the service it calls. Not drawn, to keep the columns tidy: users-service also calls search-service over REST (`POST /internal/match`) to check the alerts. The LLM is optional: Ollama runs in the optional `ollama` container (`--profile ollama`) or on the host, or the services call the Gemini or Claude API.
 
 | Service | Technology | Port | What it does |
 | --- | --- | --- | --- |
@@ -164,7 +178,7 @@ A fresh clone has empty databases, so the first start does more work than the fo
 2. **First data load.** The worker sees that `grants` is empty and loads the calls of the last `INGEST_INITIAL_DAYS` days (30): about 6,000 entries in the BDNS list, of which about 1,600 are competitive calls, at 1 request per second. Then it extracts the text of the PDFs of the calls that have no official extract, embeds everything into Qdrant and writes the first AI summaries. **This takes about 2 to 3 hours.** The searches return nothing until the embedding step at the end of the load.
 3. **AI summaries.** At most `SUMMARY_LIMIT_PER_RUN` (50) per load, so the rest are written in the following nightly loads (or by hand, see below). About 4 s each on an RTX 4060.
 
-To try it sooner, set `INGEST_INITIAL_DAYS=7` in `.env` before the first start (about 400 calls, under an hour). Follow the progress with:
+To try it sooner, load the [demo data](#demo-data-start-in-minutes-without-the-bdns), or set `INGEST_INITIAL_DAYS=7` in `.env` before the first start (about 400 calls, under an hour). Follow the progress with:
 
 ```powershell
 docker compose logs -f ingestion-worker
@@ -175,6 +189,16 @@ After that, the worker reloads the last 14 days every night at 3:00 (`INGEST_CRO
 ```powershell
 docker compose exec ingestion-worker python -m worker.main --once
 ```
+
+### Demo data: start in minutes, without the BDNS
+
+The repository includes a snapshot of 400 grants ([demo/](demo/README.md)) with their official texts and AI summaries. Loading it skips the 2–3 hour first load, and works without the BDNS and without an LLM:
+
+```powershell
+docker compose exec ingestion-worker python -m worker.demo_data --load
+```
+
+It embeds the grants into Qdrant again, which takes about 3 minutes on a CPU; search works when it finishes. `/api/health` keeps `last_ingest_ok_at` empty (it only counts real BDNS loads), so the worker still tries a normal load in the background: if the BDNS answers, it adds the newest calls; if not, it retries every hour and the demo data stays as it is.
 
 ## AI summaries and the assistant (LLM)
 
@@ -317,7 +341,8 @@ The BOE open-data API was considered as a second source (optional task 3.4) but 
 | --- | --- |
 | **You are about to run `docker compose down -v`** | Don't. It deletes both databases, the vectors, the AI summaries and the models. Use `docker compose stop` or `docker compose down` (without `-v`). |
 | `/api/health` says a service is `unreachable`, or the app says "El servicio no está disponible" | It may still be starting (search-service loads its model first, about 30 s). Check `docker compose ps` and `docker compose logs <service>`. Start the whole stack, not one service on its own: `docker compose restart search-service` with the rest stopped makes it restart in a loop, because it cannot find grants-db. |
-| The search returns nothing | The first data load has not reached its embedding step yet (see [What happens the first time](#what-happens-the-first-time)). |
+| The search returns nothing | The first data load has not reached its embedding step yet (see [What happens the first time](#what-happens-the-first-time)), or load the [demo data](#demo-data-start-in-minutes-without-the-bdns). |
+| The BDNS does not answer (before a demo) | Load the [demo data](#demo-data-start-in-minutes-without-the-bdns): everything works without it. |
 | `last_ingest_ok_at` is old or `null` | The worker starts a catch-up load on its own within 15 minutes, or within an hour if the last load failed (for example, the BDNS was down). To start one now: `docker compose exec ingestion-worker python -m worker.main --once`. While the computer sleeps, Docker's virtual machine sleeps too and the 3:00 load waits. |
 | Port 8080 is in use | Set `GATEWAY_PORT` in `.env` to another port. |
 | The gateway or users-service exits at start | `JWT_SECRET` is missing in `.env`. |

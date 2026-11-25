@@ -61,6 +61,8 @@ services:
     volumes:
       # BDNS responses cached on disk (folder ignored by git)
       - ./ingestion-worker/.cache/bdns:/srv/.cache/bdns
+      # Demo data (task 4.4): python -m worker.demo_data --export / --load
+      - ./demo:/srv/demo
       # Embedding model, downloaded once and shared with search-service
       - hf-cache:/srv/.cache/huggingface
     depends_on:

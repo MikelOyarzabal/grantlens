@@ -1253,7 +1253,11 @@
 
 /* ---------- "Mis ayudas" (task 2.7) ---------- */
 @layer components {
-  .dashboard-section + .dashboard-section {
+  /* The saved grants are drawn inside .dashboard-body, between the news and the alerts sections:
+     the space goes between those blocks too, not only between sibling sections. */
+  .dashboard-section + .dashboard-section,
+  .dashboard-section + .dashboard-body,
+  .dashboard-body + .dashboard-section {
     margin-block-start: var(--space-7);
   }
 
