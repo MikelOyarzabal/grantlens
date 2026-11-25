@@ -299,3 +299,64 @@ def test_provider_from_env():
         provider_from_env({"LLM_PROVIDER": "gemini"})
     with pytest.raises(LLMConfigError, match="Unknown"):
         provider_from_env({"LLM_PROVIDER": "openai"})
+
+
+# ---------- query rewriting (task 3.6) ----------
+
+
+def test_a_rewrite_with_a_placeholder_is_not_used():
+    from common.llm.prompts import clean_rewrite
+
+    assert clean_rewrite("Ayudas para el comedor escolar y libros de texto en [provincia]", "comedor y libros") is None
+    assert clean_rewrite("Ayudas al alquiler en <ciudad>", "alquiler jóvenes") is None
+    assert clean_rewrite("Becas para estudiantes de XXX", "becas") is None
+
+
+def test_spain_is_not_added_unless_the_person_wrote_it():
+    from common.llm.prompts import clean_rewrite
+
+    assert clean_rewrite(
+        "Ayudas para autónomos para crear su propio negocio en España", "quiero montar mi negocio"
+    ) == ("Ayudas para autónomos para crear su propio negocio")
+    assert (
+        clean_rewrite("Ayudas agrícolas para agricultores, España", "soy agricultor")
+        == "Ayudas agrícolas para agricultores"
+    )
+    # Written by the person: it stays
+    assert (
+        clean_rewrite("Becas de movilidad en España", "becas para estudiar en España") == "Becas de movilidad en España"
+    )
+    # Other places the person gave are kept
+    assert clean_rewrite("Ayudas Erasmus para estudiantes de máster en Bilbao", "máster en Bilbao, Erasmus") == (
+        "Ayudas Erasmus para estudiantes de máster en Bilbao"
+    )
+
+
+def test_the_rewrite_is_one_clean_line():
+    from common.llm.prompts import clean_rewrite
+
+    assert clean_rewrite("</think>\n\n«Ayudas al autoempleo»", "montar un negocio") == "Ayudas al autoempleo"
+    assert clean_rewrite("Búsqueda reescrita: becas de música", "música") == "becas de música"
+    assert clean_rewrite("", "becas") is None
+    assert clean_rewrite("x" * 300, "becas") is None
+
+
+def test_rewrite_query_asks_the_model_with_the_rewrite_prompt():
+    from common.llm.prompts import REWRITE_SYSTEM
+
+    seen = {}
+
+    def handler(request):
+        seen.update(body=json.loads(request.content))
+        return httpx.Response(200, json={"message": {"content": "Ayudas al autoempleo en España"}})
+
+    provider = OllamaProvider("qwen3:8b", "http://ollama:11434", fake_http(handler))
+    assert provider.rewrite_query("quiero montar mi negocio") == "Ayudas al autoempleo"
+    assert seen["body"]["messages"][0]["content"] == REWRITE_SYSTEM
+    assert seen["body"]["options"]["num_predict"] == 60
+
+
+def test_a_timeout_gives_the_provider_a_short_http_client():
+    quick = provider_from_env({"LLM_PROVIDER": "ollama"}, timeout=3)
+    assert quick.http.timeout.read == 3 and quick.http.timeout.connect == 1
+    assert provider_from_env({"LLM_PROVIDER": "ollama"}).http.timeout.read == 600  # summaries: unchanged

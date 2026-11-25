@@ -6,7 +6,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from qdrant_client import QdrantClient
 
-from app import db, search
+from app import db, rewrite, search
 from app.models import ErrorResponse, GrantDetail, SearchResponse, SearchResult
 from common.embeddings import Embedder
 from common.models import BeneficiaryType, Region
@@ -37,7 +37,12 @@ def min_score() -> float:
         "grant answers. If even the best result scores below the minimum (`min_score`, "
         "`SEARCH_MIN_SCORE`), `results` is empty and `approximate_available` says whether there are "
         "weaker results; ask again with `approximate=true` to get them, with `approximate: true` in "
-        "the answer. When the best result reaches the minimum, all results are returned as usual."
+        "the answer. When the best result reaches the minimum, all results are returned as usual.\n\n"
+        "**Query rewriting** (only when `QUERY_REWRITE=true`; off by default, evaluated and not adopted). If the best "
+        "result scores below 0.60, the LLM rewrites the query in the words of an official call and the "
+        "search runs again; the rewritten search is used only if its best result scores higher, and "
+        "`rewritten_query` then says what was searched. Searches that already work never call the LLM. "
+        "If the LLM does not answer within 3 s, the original query is used. `rewrite=false` turns it off."
     ),
     response_model=SearchResponse,
     responses={422: {"model": ErrorResponse, "description": "Invalid query parameters"}},
@@ -52,9 +57,13 @@ def search_grants(  # sync on purpose: FastAPI runs it in a thread, and embeddin
     approximate: Annotated[
         bool, Query(description="Return the results even if none reaches the minimum score")
     ] = False,
+    rewrite_query: Annotated[
+        bool, Query(alias="rewrite", description="Let the LLM rewrite a weak query (when rewriting is on)")
+    ] = True,
     qdrant: QdrantClient = Depends(search.get_qdrant),
     embedder: Embedder = Depends(search.get_embedder),
     conn: psycopg.Connection = Depends(db.get_conn),
+    rewriter: rewrite.Rewriter = Depends(rewrite.get_query_rewriter),
 ) -> SearchResponse:
     vector = embedder.encode([q])[0]
     filters = search.Filters(
@@ -64,10 +73,21 @@ def search_grants(  # sync on purpose: FastAPI runs it in a thread, and embeddin
         exclude_codes=db.cancelled_codes(conn),
     )
     hits = search.search_chunks(qdrant, vector, filters, limit)
+
+    # Task 3.6: a weak search is tried again with the query in the words of an official call.
+    rewritten_query = None
+    if rewrite_query and (not hits or hits[0].score < rewrite.rewrite_below()):
+        if better_query := rewriter.rewrite(q):
+            better = search.search_chunks(qdrant, embedder.encode([better_query])[0], filters, limit)
+            if better and (not hits or better[0].score > hits[0].score):
+                hits, rewritten_query = better, better_query
+
     minimum = min_score()
     unclear = bool(hits) and hits[0].score < minimum  # hits come best first
     if unclear and not approximate:
-        return SearchResponse(query=q, results=[], min_score=minimum, approximate_available=True)
+        return SearchResponse(
+            query=q, results=[], min_score=minimum, approximate_available=True, rewritten_query=rewritten_query
+        )
     grants = db.load_grants(conn, [hit.bdns_code for hit in hits])
 
     results = [
@@ -79,7 +99,9 @@ def search_grants(  # sync on purpose: FastAPI runs it in a thread, and embeddin
         for hit in hits
         if hit.bdns_code in grants  # in Qdrant but not in grants-db: should not happen, skip it
     ]
-    return SearchResponse(query=q, results=results, min_score=minimum, approximate=unclear)
+    return SearchResponse(
+        query=q, results=results, min_score=minimum, approximate=unclear, rewritten_query=rewritten_query
+    )
 
 
 # Declared after /search, so that "search" is never taken for a bdns_code.

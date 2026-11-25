@@ -15,6 +15,9 @@ In Windows PowerShell, set the output encoding first, or the accents reach the c
 
 With --calibrate (after the "-") it prints the scores used to choose the minimum scores instead:
 of /internal/match (task 3.3) and of /grants/search (task 4.2).
+
+With --no-rewrite, every search is sent with rewrite=false (task 3.6): run the script with and
+without it to compare the search with and without query rewriting.
 """
 
 import json
@@ -95,9 +98,16 @@ ORDER BY (title ~* %(re)s) DESC, deadline NULLS LAST
 def search(query: str, params: dict, approximate: bool = False) -> list[dict]:
     """Top 5. With approximate, also when no result reaches the minimum score (task 4.2)."""
     extra = {"approximate": "true"} if approximate else {}
+    if "--no-rewrite" in sys.argv:
+        extra["rewrite"] = "false"
     url = API + "?" + urllib.parse.urlencode({"q": query, "limit": 5, **params, **extra})
     with urllib.request.urlopen(url) as response:
-        return json.load(response)["results"]
+        body = json.load(response)
+    REWRITTEN[query] = body.get("rewritten_query")
+    return body["results"]
+
+
+REWRITTEN: dict[str, str | None] = {}  # task 3.6: what the LLM searched instead, if anything
 
 
 # Queries that no grant should answer (task 3.3): the minimum score of /internal/match must
@@ -192,7 +202,8 @@ def calibrate(conn: psycopg.Connection) -> None:
         hits = search(query, {}, approximate=True)
         best = hits[0]["score"] if hits else 0.0
         everyday_best.append((query, best))
-        print(f"   {best:.3f}  {query}  ->  {hits[0]['title'][:70] if hits else '-'}")
+        rewritten = f"  [rewritten: {REWRITTEN[query]}]" if REWRITTEN.get(query) else ""
+        print(f"   {best:.3f}  {query}  ->  {hits[0]['title'][:70] if hits else '-'}{rewritten}")
 
     for threshold in (0.44, 0.45, 0.46, 0.47, 0.48, 0.50, 0.52, 0.55):
         unclear = [f"Q{q}" for q, b in best_by_query.items() if b < threshold]
@@ -216,11 +227,14 @@ def main() -> None:
             in_title = [r for r in rows if re.search(regex, r[1], re.IGNORECASE)]
             candidates = {r[0] for r in rows}
 
+            hits = search(query, params)
             print(f"\n=== Q{qid}: {query}  {params}")
+            if REWRITTEN.get(query):
+                print(f"Rewritten by the LLM: {REWRITTEN[query]}")
             print(f"SQL: {len(rows)} candidates ({len(in_title)} with the words in the title)")
             for code, title, region, status in in_title[:6]:
                 print(f"   sql  {code} [{region}, {status}] {title[:110]}")
-            for i, hit in enumerate(search(query, params), 1):
+            for i, hit in enumerate(hits, 1):
                 mark = "*" if hit["bdns_code"] in candidates else " "
                 print(
                     f" {i}.{mark} {hit['bdns_code']} [{hit['region']}, {hit['status']}] "

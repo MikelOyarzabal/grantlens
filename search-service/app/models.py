@@ -36,6 +36,10 @@ class SearchResponse(BaseModel):
         default=False,
         description="No result reached the minimum, but there are weaker ones: ask with approximate=true",
     )
+    rewritten_query: str | None = Field(
+        default=None,
+        description="The query the LLM wrote and the results come from (task 3.6); null if the query was used as typed",
+    )
 
 
 class AlertFilters(BaseModel):

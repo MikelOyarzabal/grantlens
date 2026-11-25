@@ -210,3 +210,42 @@ class StreamCleaner:
         """What is left at the end (a short answer that looked like the start of a tag)."""
         rest, self._buffer = ("" if self._started else self._buffer.strip()), ""
         return "" if rest.startswith(("<think>", "</think>")) else rest
+
+
+# ---------- query rewriting (task 3.6) ----------
+
+REWRITE_SYSTEM = """Reescribes búsquedas de ayudas públicas españolas para un buscador semántico.
+Convierte lo que escribe la persona en una búsqueda breve con las palabras que usaría el título de una convocatoria oficial: tipo de ayuda, finalidad y a quién va dirigida.
+
+Reglas:
+- Mantén el lugar, la edad, el colectivo y los demás datos que dé la persona. No añadas ninguno que no haya dicho: tampoco "España" ni otro lugar.
+- No uses huecos ni marcadores como [provincia], <ciudad> o "XXX".
+- No inventes requisitos ni importes.
+- Si el texto no trata de ayudas, becas o subvenciones, o no se entiende, devuélvelo igual.
+- Responde solo con la búsqueda reescrita, en una línea, sin comillas ni explicaciones."""
+
+# Placeholders a model may leave in the query: "[provincia]", "<ciudad>", "{lugar}", "XXX".
+_PLACEHOLDER = re.compile(r"[\[<{][^\]>}]*[\]>}]|\bX{3,}\b")
+_SPAIN = re.compile(r"\s*,?\s*\b(?:en|de|para|por toda)\s+(?:toda\s+)?españa\b|\s*,?\s*\bespaña\b", re.IGNORECASE)
+REWRITE_MAX_CHARS = 200
+
+
+def rewrite_user_message(query: str) -> str:
+    return f"Búsqueda: {query}"
+
+
+def clean_rewrite(raw: str, original: str) -> str | None:
+    """The rewritten query, or None if it cannot be used (empty, too long, a placeholder left in).
+    "España" is removed unless the person wrote it: it pushes the search towards national calls."""
+    lines = [line.strip() for line in strip_reasoning(raw).splitlines() if line.strip()]
+    if not lines:
+        return None
+    text = lines[-1].strip().strip("\"'«»“”").strip()
+    text = re.sub(r"^(?:búsqueda(?: reescrita)?\s*:\s*)", "", text, flags=re.IGNORECASE).strip()
+    if _PLACEHOLDER.search(text):
+        return None
+    if not re.search(r"\bespaña\b", original, re.IGNORECASE):
+        text = _SPAIN.sub("", text).strip(" ,.")
+    if not text or len(text) > REWRITE_MAX_CHARS:
+        return None
+    return text

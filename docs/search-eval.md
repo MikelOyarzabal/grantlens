@@ -387,3 +387,44 @@ the 10 test queries, of 14 everyday queries (the four examples of the home page 
 
 To check the minimum again after changing the embedding model or the data, run the script with
 `--calibrate`: the right value depends on the model.
+
+## Query rewriting (task 3.6): tried and discarded (25 Nov)
+
+**Idea.** Short and first-person queries score low ("quiero montar mi negocio"), because the calls use
+the language of an administration ("ayudas al autoempleo"). When the best result of a search scored
+below 0.60, the LLM (`qwen3:8b`) rewrote the query in that language and the search ran again; the
+rewritten search was kept only if its best result scored higher.
+
+**Acceptance criterion** (set before measuring): none of the 10 test queries gets worse in P@5, and the
+first-person ones get better. **It failed**, so rewriting is **off by default** (`QUERY_REWRITE=false`,
+also with Ollama). The code stays (`search-service/app/rewrite.py`, with its tests) and can be turned on
+with `QUERY_REWRITE=true` to repeat the comparison:
+
+    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    Get-Content -Raw -Encoding UTF8 search-service/scripts/search_eval.py | docker compose exec -T -e PYTHONIOENCODING=utf-8 search-service python - --no-rewrite
+
+and the same command without `--no-rewrite`.
+
+**Results** (data of 25 Nov, judged by hand as before):
+
+| Query | Rewritten as | P@5 without | P@5 with | What changed |
+| --- | --- | --- | --- | --- |
+| Q6 · quiero montar mi propio negocio como autónomo | "Ayuda para autónomos que quieren crear su propio negocio" | **4/5** | **2/5** | Three copies of the same Cantabria call for innovative technology-based companies (944301, 944322, 944325: one per *de minimis* regime) take places 1–3 and push out two self-employment grants (936640 Valdés, 937790 Barlovento) |
+| Q1–Q5, Q7–Q10 | not rewritten (best score ≥ 0.60) | — | — | Identical top 5 (`diff` of both runs) |
+| Quiero montar mi propio negocio (home page example) | "Ayuda para emprendedores que quiere crear su propio negocio" | about 3/5 | about 1/5 | The same three Cantabria copies, and a plan for existing SMEs (939653) |
+| soy agricultor | "Ayuda para agricultores" | farming grants | farming grants | About the same |
+
+- **Scores go up, relevance does not.** Q6's best score rose from 0.574 to 0.648, and "Quiero montar mi
+  propio negocio" from 0.498 to 0.707, but the new top results are worse. A low score did not mean bad
+  results: Q6 already found 4 relevant grants of 5 at 0.57. The rewrite makes the query more general
+  ("crear su propio negocio") and loses the word that mattered ("autónomo").
+- **Mixing both lists does not save it.** A reciprocal rank fusion (RRF) of the original and the
+  rewritten top 10 gives Q6 3/5, still worse than 4/5 without rewriting.
+- **Latency** (RTX 4060 Laptop, model loaded): the rewrite added 0.3–2.1 s to the queries that used it
+  (1.5 s for Q6, 2.1 s for "Quiero montar mi propio negocio"), on top of a search that takes about
+  0.06 s. A first probe on 16 queries gave 0.24–1.72 s, median 0.59 s.
+- **Not tried, on purpose:** tuning the prompt with examples until Q6 improves. With 10 test queries
+  that would fit the prompt to the evaluation, not to real searches.
+- **Found on the way:** the same call registered several times (the three Cantabria copies) already
+  takes a place in the top 5 of "Quiero montar mi propio negocio" without rewriting. Grouping
+  near-identical calls is a separate improvement (proposed after this task).

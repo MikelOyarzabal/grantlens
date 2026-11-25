@@ -3,7 +3,7 @@
 from datetime import date
 
 import pytest
-from app import db, search
+from app import db, rewrite, search
 from app.main import app
 from app.search import Filters, build_filter, effective_deadline_after, make_snippet, search_chunks
 from fastapi.testclient import TestClient
@@ -80,6 +80,7 @@ def client(qdrant, monkeypatch):
     app.dependency_overrides[search.get_qdrant] = lambda: qdrant
     app.dependency_overrides[search.get_embedder] = FakeEmbedder
     app.dependency_overrides[db.get_conn] = lambda: None
+    app.dependency_overrides[rewrite.get_query_rewriter] = lambda: rewrite.Rewriter(None)  # see test_rewrite.py
     monkeypatch.setattr(db, "cancelled_codes", lambda conn: [])
     monkeypatch.setattr(db, "load_grants", lambda conn, codes: {c: GRANTS[c] for c in codes if c in GRANTS})
     yield TestClient(app)
@@ -232,5 +233,6 @@ def test_search_is_in_openapi(client):
         "include_closed",
         "limit",
         "approximate",
+        "rewrite",
     }
     assert "ErrorResponse" in operation["responses"]["422"]["content"]["application/json"]["schema"]["$ref"]

@@ -24,11 +24,14 @@ from dataclasses import dataclass
 
 from common.llm.prompts import (
     ANSWER_SYSTEM,
+    REWRITE_SYSTEM,
     SUMMARY_SYSTEM,
     GrantText,
     StreamCleaner,
     answer_user_message,
+    clean_rewrite,
     clean_summary,
+    rewrite_user_message,
     strip_reasoning,
     summary_user_message,
 )
@@ -111,9 +114,17 @@ class LLMProvider(ABC):
         if rest := cleaner.finish():
             yield rest
 
+    def rewrite_query(self, query: str) -> str | None:
+        """Search (task 3.6): the query in the words of an official call, or None if the answer
+        cannot be used. Raises LLMError like complete(); the caller falls back to the query."""
+        text = self.complete(REWRITE_SYSTEM, rewrite_user_message(query), max_tokens=60).text
+        return clean_rewrite(text, query)
 
-def provider_from_env(env: dict[str, str] | None = None) -> LLMProvider | None:
-    """The provider chosen in the environment, or None when LLM_PROVIDER is empty or "none"."""
+
+def provider_from_env(env: dict[str, str] | None = None, timeout: float | None = None) -> LLMProvider | None:
+    """The provider chosen in the environment, or None when LLM_PROVIDER is empty or "none".
+    With `timeout` (seconds), every request gives up after that long and is not retried: for calls
+    that someone is waiting for, such as rewriting a search (task 3.6)."""
     env = os.environ if env is None else env
     name = env.get("LLM_PROVIDER", "").strip().lower()
     if name in ("", "none"):
@@ -128,6 +139,7 @@ def provider_from_env(env: dict[str, str] | None = None) -> LLMProvider | None:
         return OllamaProvider(
             model,
             env.get("OLLAMA_URL", "").strip() or "http://ollama:11434",
+            http=_http(timeout),
             keep_alive=env.get("OLLAMA_KEEP_ALIVE", "").strip() or DEFAULT_KEEP_ALIVE,
         )
     if name == "gemini":
@@ -136,11 +148,24 @@ def provider_from_env(env: dict[str, str] | None = None) -> LLMProvider | None:
         key = env.get("GEMINI_API_KEY", "").strip()
         if not key:
             raise LLMConfigError("LLM_PROVIDER=gemini needs GEMINI_API_KEY")
-        return GeminiProvider(model, key)
+        return GeminiProvider(model, key, http=_http(timeout))
 
     from common.llm.anthropic import AnthropicProvider
 
     key = env.get("ANTHROPIC_API_KEY", "").strip()
     if not key:
         raise LLMConfigError("LLM_PROVIDER=anthropic needs ANTHROPIC_API_KEY")
-    return AnthropicProvider(model, key)
+    if timeout is None:
+        return AnthropicProvider(model, key)
+    import anthropic
+
+    return AnthropicProvider(model, key, client=anthropic.Anthropic(api_key=key, timeout=timeout, max_retries=0))
+
+
+def _http(timeout: float | None):
+    """An HTTP client with a short timeout, or None for the provider's own default."""
+    if timeout is None:
+        return None
+    import httpx
+
+    return httpx.Client(timeout=httpx.Timeout(timeout, connect=min(1.0, timeout)))
