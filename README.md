@@ -84,9 +84,9 @@ flowchart LR
   gateway -->|REST| users
   users -->|SQL| usersdb
   gateway -->|REST| search
-  search -->|SQL| grantsdata
+  search -->|"SQL / vectors"| grantsdata
   gateway ~~~ worker
-  worker -->|SQL| grantsdata
+  worker -->|"SQL / vectors"| grantsdata
   qdrant ~~~ bdns
   search -.-> llm
   worker -.-> llm
