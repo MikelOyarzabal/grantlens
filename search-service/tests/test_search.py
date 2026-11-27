@@ -156,6 +156,7 @@ def test_search_endpoint_returns_the_documented_format(client):
         "score": pytest.approx(0.9986, abs=1e-4),
         "snippet": "Texto 100-1",
         "has_summary": True,
+        "variant_count": 0,
     }
     assert len(body["results"]) == 2
 
@@ -236,3 +237,32 @@ def test_search_is_in_openapi(client):
         "rewrite",
     }
     assert "ErrorResponse" in operation["responses"]["422"]["content"]["application/json"]["schema"]["$ref"]
+
+
+# ---------- near-identical grants (task 4.6) ----------
+
+
+def test_collapse_keeps_the_best_of_each_group_and_never_the_ungrouped():
+    hits = [
+        search.Hit(code, score, "t") for code, score in [("1", 0.9), ("2", 0.89), ("3", 0.8), ("4", 0.7), ("5", 0.6)]
+    ]
+    keys = {"1": "a", "2": "a", "3": None, "4": "a", "5": None}
+    assert [h.bdns_code for h in search.collapse_variants(hits, keys)] == ["1", "3", "5"]
+
+
+def test_the_search_shows_each_call_once_with_how_many_more(client, monkeypatch):
+    # 100 and 300 are the same call: only 100 (the better) is listed, with 1 more
+    grouped = {c: {**g, "variant_key": "k" if c in ("100", "300") else None} for c, g in GRANTS.items()}
+    monkeypatch.setattr(db, "load_grants", lambda conn, codes: {c: grouped[c] for c in codes if c in grouped})
+    seen = {}
+
+    def counts(conn, keys, include_closed):
+        seen.update(keys=keys, include_closed=include_closed)
+        return {"k": 1}
+
+    monkeypatch.setattr(db, "variant_counts", counts)
+    body = client.get("/grants/search", params={"q": "erasmus", "limit": 3}).json()
+    assert [r["bdns_code"] for r in body["results"]] == ["100", "200", "500"]  # 300 is not listed
+    assert [r["variant_count"] for r in body["results"]] == [1, 0, 0]
+    assert seen == {"keys": ["k"], "include_closed": False}
+    assert "variant_key" not in body["results"][0]  # internal: not in the API

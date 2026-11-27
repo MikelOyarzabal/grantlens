@@ -126,6 +126,8 @@ export interface SearchResult {
   score: number;
   snippet: string;
   has_summary: boolean;
+  // Other near-identical grants of the same call that the search does not list (task 4.6).
+  variant_count: number;
 }
 
 export interface SearchResponse {
@@ -179,6 +181,15 @@ export interface GrantDetail {
   ai_summary_model: string | null;
   ai_summary_at: string | null;
   updated_at: string;
+  variants: GrantVariant[];
+}
+
+// Another grant of the same call: same body, same official text, a title that starts the same.
+export interface GrantVariant {
+  bdns_code: string;
+  title: string;
+  deadline: string | null;
+  status: GrantStatus;
 }
 
 export function getGrant(code: string): Promise<GrantDetail> {

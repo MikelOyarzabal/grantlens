@@ -102,3 +102,11 @@ def test_new_codes_sql_uses_first_seen_and_indexed_times():
     assert "GREATEST(first_seen_at, COALESCE(indexed_at, first_seen_at)) > %s" in sql
     assert "status <> 'cancelled'" in sql
     assert "deadline >= current_date" in sql
+
+
+def test_an_alert_reports_each_call_once(client, monkeypatch):
+    # Task 4.6: 100 and 300 are the same call registered twice; only the better one is reported
+    http, _ = client
+    grouped = {c: {**g, "variant_key": "k" if c in ("100", "300") else None} for c, g in GRANTS.items()}
+    monkeypatch.setattr(db, "load_grants", lambda conn, codes: {c: grouped[c] for c in codes if c in grouped})
+    assert [m["bdns_code"] for m in match(http).json()["matches"]] == ["100", "200", "500"]

@@ -27,7 +27,7 @@ Individual project for the DASW course (Universidad de Deusto, 2026). It is a wo
 
 ## Features
 
-**Semantic search.** Describe what you need in your own words. Filters for region (national calls are always included), who applies, deadline and closed calls. Results are ordered by similarity, with the most relevant fragment of each call. If no call is close enough, the app says so instead of showing unrelated results, and lets you see the closest ones marked as "Poco relevante".
+**Semantic search.** Describe what you need in your own words. Filters for region (national calls are always included), who applies, deadline and closed calls. Results are ordered by similarity, with the most relevant fragment of each call. If no call is close enough, the app says so instead of showing unrelated results, and lets you see the closest ones marked as "Poco relevante". A call registered several times in the BDNS (one per line or aid regime) appears once, with "y 2 más de la misma convocatoria", and its detail links to the others.
 
 ![No clear results for a query that no grant answers](docs/screenshots/readme/no-clear-results.png)
 

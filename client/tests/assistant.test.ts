@@ -15,7 +15,7 @@ function grant(extra: Partial<GrantDetail> = {}): GrantDetail {
     status: 'open', source_url: 'https://www.infosubvenciones.es/bdnstrans/GE/es/convocatoria/936969', boe_id: null,
     purpose: null, regulatory_bases: null, regulatory_bases_url: null, application_url: null,
     extract: 'Primero. Beneficiarios: estudiantes.', text_source: 'extract',
-    ai_summary: null, ai_summary_model: null, ai_summary_at: null, updated_at: '2026-11-20T10:00:00Z',
+    ai_summary: null, ai_summary_model: null, ai_summary_at: null, updated_at: '2026-11-20T10:00:00Z', variants: [],
     ...extra,
   }; // prettier-ignore
 }

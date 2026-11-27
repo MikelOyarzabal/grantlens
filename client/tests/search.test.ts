@@ -19,6 +19,7 @@ function result(n: number, extra: Partial<SearchResult> = {}): SearchResult {
     score: 0.8,
     snippet: `Fragmento ${n}`,
     has_summary: false,
+    variant_count: 0,
     ...extra,
   };
 }
@@ -258,5 +259,18 @@ describe('no clear results (minimum score, task 4.2)', () => {
     await open('/?q=becas');
     expect(root.querySelectorAll('.chip--low-relevance')).toHaveLength(0);
     expect(root.querySelector('.results-approximate')).toBeNull();
+  });
+});
+
+describe('near-identical grants (task 4.6)', () => {
+  it('says how many more grants of the same call there are, in singular and plural', async () => {
+    const results = [result(1, { variant_count: 1 }), result(2, { variant_count: 3 }), result(3)];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ query: 'q', results, min_score: 0.47, approximate: false, approximate_available: false }), { status: 200 })),
+    );
+    await open('/?q=becas');
+    const notes = [...root.querySelectorAll('.grant-card')].map((c) => c.querySelector('.grant-card-variants')?.textContent ?? null);
+    expect(notes).toEqual(['y 1 más de la misma convocatoria', 'y 3 más de la misma convocatoria', null]);
   });
 });

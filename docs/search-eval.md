@@ -428,3 +428,39 @@ and the same command without `--no-rewrite`.
 - **Found on the way:** the same call registered several times (the three Cantabria copies) already
   takes a place in the top 5 of "Quiero montar mi propio negocio" without rewriting. Grouping
   near-identical calls is a separate improvement (proposed after this task).
+
+## Near-identical grants grouped (task 4.6, 27 Nov)
+
+The BDNS sometimes has the same call several times: the three Cantabria calls for innovative
+technology-based companies (944301, 944322, 944325, one per *de minimis* regime), the seven
+research contracts of the Universidad de Oviedo ("octubre extra 2", "extra 6"…), or the four lines of
+one call of Sant Joan de Vilatorrada. They have the same text, so they score almost the same and fill
+several places of a search. Now the search shows the best of each group with "y N más de la misma
+convocatoria", the detail links to the others, and an alert reports a group once.
+
+**Which grants are grouped.** Three rules were counted on the data of 25 Nov (2,103 grants, not
+cancelled) before choosing:
+
+| Rule | Groups | Grants | Hidden | Cantabria grouped? | Problem |
+| --- | --- | --- | --- | --- | --- |
+| Same normalized title + same issuing body | 13 | 27 | 14 | **No**: the titles end differently | Groups different calls that share a generic title (two Fundación Séneca calls with different texts and deadlines) |
+| Same official text + same issuing body | 21 | 52 | 31 | Yes | Groups different lines that share one extract; **Q4 would drop from 4/5 to 3/5** (two relevant Canarias employment lines, 935301 and 935302, become one, and 941806, not relevant, comes in) |
+| **Same issuing body + same official text + same first 80 characters of the normalized title** (kept) | **10** | **29** | **19** | Yes | Leaves the Canarias, Extremadura (lines A/B/C) and León lines apart |
+
+"Normalized title": lower case, no accents, only letters and digits. "Official text": the extract, or the
+PDF text when there is no extract, at least 200 characters (grants with less are never grouped). It is
+a generated column, `grants.variant_key` (`grants-db/migrations/009_variant_key.sql`).
+
+Some groups are different lines rather than copies (the four Sant Joan lines: education, sport,
+equality, culture). The best scoring one is shown, and the title is part of the indexed text, so a
+search about sport shows the sport line; the others are one click away in the detail.
+
+**Evaluation** (`search_eval.py` before and after, data of 27 Nov):
+
+- **The top 5 of the 10 test queries is identical** (`diff` of both runs): no query gets worse.
+- Further down, Q6 loses two Cantabria copies (places 9 and 10).
+- "Quiero montar mi propio negocio" (home page example): the three Cantabria calls (places 5, 6, 7)
+  become one at place 5, with "y 2 más de la misma convocatoria"; 937790 (new self-employed workers,
+  Barlovento, relevant) moves up from 9 to 7.
+- Alerts, checked through `/internal/match` in Docker: of the Oviedo group (3 still open) only 940677
+  is reported.

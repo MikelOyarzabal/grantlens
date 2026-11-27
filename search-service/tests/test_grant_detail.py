@@ -42,6 +42,8 @@ def client(monkeypatch):
     }
     app.dependency_overrides[db.get_conn] = lambda: None
     monkeypatch.setattr(db, "load_grant_detail", lambda conn, code: grants.get(code))
+    variants = {"939853": [{"bdns_code": "939854", "title": "Becas (línea 2)", "deadline": None, "status": "unknown"}]}
+    monkeypatch.setattr(db, "load_variants", lambda conn, code: variants.get(code, []))
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -53,7 +55,14 @@ def test_detail_returns_every_field(client):
     assert body["title"] == GRANT["title"]
     assert body["deadline"] == "2026-11-30"
     assert body["ai_summary"] is None
-    assert set(body) == set(GRANT)
+    assert set(body) == set(GRANT) | {"variants"}
+
+
+def test_detail_lists_the_other_grants_of_the_same_call(client):
+    assert client.get("/grants/939853").json()["variants"] == [
+        {"bdns_code": "939854", "title": "Becas (línea 2)", "deadline": None, "status": "unknown"}
+    ]
+    assert client.get("/grants/941000").json()["variants"] == []  # most grants have no group
 
 
 def test_cancelled_grants_can_still_be_opened(client):

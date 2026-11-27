@@ -467,6 +467,39 @@
     color: var(--color-text);
   }
 
+  /* Task 4.6: "y 2 más de la misma convocatoria". Plain text: the title link already opens the
+     detail, where they are listed, so the card keeps a single tab stop. */
+  .grant-card-variants {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-muted);
+  }
+
+  .variant-list {
+    display: grid;
+    gap: var(--space-3);
+    padding: 0;
+    list-style: none;
+  }
+
+  .variant-item {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+  }
+
+  .variant-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+
   .grant-card-meta {
     display: flex;
     flex-wrap: wrap;

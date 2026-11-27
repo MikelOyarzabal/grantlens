@@ -39,6 +39,7 @@ function grant(extra: Partial<GrantDetail> = {}): GrantDetail {
     ai_summary_model: null,
     ai_summary_at: null,
     updated_at: '2026-11-20T10:00:00Z',
+    variants: [],
     ...extra,
   };
 }
@@ -383,5 +384,34 @@ describe('status messages', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('other grants of the same call (task 4.6)', () => {
+  it('links to each of them, with its status and deadline', async () => {
+    stubApi({
+      grant: grant({
+        variants: [
+          { bdns_code: '944322', title: 'EIBT, régimen agrícola', deadline: null, status: 'unknown' },
+          { bdns_code: '944325', title: 'EIBT, régimen general', deadline: '2026-12-20', status: 'open' },
+        ],
+      }),
+    });
+    await open('/grants/942109');
+    const section = root.querySelector('section[aria-labelledby="variants-title"]')!;
+    expect(section.querySelector('h2')!.textContent).toBe('Más de la misma convocatoria');
+    expect(section.textContent).toContain('2 veces más');
+    const links = [...section.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.textContent]);
+    expect(links).toEqual([
+      ['/grants/944322', 'EIBT, régimen agrícola'],
+      ['/grants/944325', 'EIBT, régimen general'],
+    ]);
+    expect(section.textContent).toContain('Plazo: 20 dic 2026');
+  });
+
+  it('has no section when the grant has no others', async () => {
+    stubApi({ grant: grant() });
+    await open('/grants/942109');
+    expect(root.querySelector('#variants-title')).toBeNull();
   });
 });

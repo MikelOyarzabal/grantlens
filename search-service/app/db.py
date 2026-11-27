@@ -24,7 +24,7 @@ STATUS_SQL = """CASE
 
 GRANTS_BY_CODE_SQL = f"""
 SELECT bdns_code, title, issuing_body, region, deadline, {STATUS_SQL},
-       ai_summary IS NOT NULL AS has_summary
+       ai_summary IS NOT NULL AS has_summary, variant_key
 FROM grants
 WHERE bdns_code = ANY(%s)
 """
@@ -79,6 +79,38 @@ def load_grant_detail(conn: psycopg.Connection, bdns_code: str) -> dict | None:
         return None
     # Empty strings from the BDNS mean "no data".
     return {key: (None if value == "" else value) for key, value in row.items()}
+
+
+# Near-identical grants (task 4.6, grants-db/migrations/009_variant_key.sql). Cancelled grants are
+# never counted; closed ones only when the search includes them.
+VARIANT_COUNTS_SQL = f"""
+SELECT variant_key, count(*) - 1 AS others
+FROM (SELECT variant_key, {STATUS_SQL} FROM grants WHERE variant_key = ANY(%(keys)s)) g
+WHERE status <> 'cancelled' AND (%(include_closed)s OR status <> 'closed')
+GROUP BY variant_key
+"""
+
+
+def variant_counts(conn: psycopg.Connection, keys: list[str], include_closed: bool) -> dict[str, int]:
+    """How many other grants each group has (variant_key -> count)."""
+    if not keys:
+        return {}
+    rows = conn.execute(VARIANT_COUNTS_SQL, {"keys": keys, "include_closed": include_closed}).fetchall()
+    return {row["variant_key"]: row["others"] for row in rows}
+
+
+VARIANTS_SQL = f"""
+SELECT bdns_code, title, deadline, {STATUS_SQL}
+FROM grants
+WHERE variant_key = (SELECT variant_key FROM grants WHERE bdns_code = %(code)s)
+  AND bdns_code <> %(code)s AND status <> 'cancelled'
+ORDER BY deadline NULLS LAST, bdns_code
+"""
+
+
+def load_variants(conn: psycopg.Connection, bdns_code: str) -> list[dict]:
+    """The other grants of the same group, for the detail view (none if it has no group)."""
+    return conn.execute(VARIANTS_SQL, {"code": bdns_code}).fetchall()
 
 
 # Assistant (task 3.5): what it needs of a grant.

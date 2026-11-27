@@ -85,6 +85,12 @@ export interface GrantCardData {
   deadline: string | null;
   status: GrantStatus;
   snippet?: string;
+  variant_count?: number;
+}
+
+// "y 1 más de la misma convocatoria" / "y 3 más…" (task 4.6).
+export function variantsNote(count: number): string {
+  return `y ${count} más de la misma convocatoria`;
 }
 
 // A grant in a list. The title link covers the whole card; `actionsHtml` (e.g. "Guardar")
@@ -109,6 +115,7 @@ export function grantCard(grant: GrantCardData, actionsHtml = '', { lowRelevance
       <div><dt>Ámbito:</dt><dd>${escapeHtml(grant.region ?? 'No especificado')}</dd></div>
       <div><dt>Plazo:</dt><dd>${formatDate(grant.deadline)}</dd></div>
     </dl>
+    ${grant.variant_count ? `<p class="grant-card-variants">${variantsNote(grant.variant_count)}</p>` : ''}
     ${actionsHtml ? `<footer class="grant-card-actions">${actionsHtml}</footer>` : ''}
   </article>`;
 }

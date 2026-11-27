@@ -23,6 +23,10 @@ class SearchResult(BaseModel):
     score: float = Field(description="Cosine similarity of the best matching chunk (higher is better)")
     snippet: str = Field(description="The most relevant fragment of the grant text")
     has_summary: bool = Field(description="Whether an AI summary is available in the detail view")
+    variant_count: int = Field(
+        default=0,
+        description="Other near-identical grants of the same call that the search does not list (see the detail)",
+    )
 
 
 class SearchResponse(BaseModel):
@@ -71,6 +75,16 @@ class MatchResponse(BaseModel):
     matches: list[Match]
 
 
+class GrantVariant(BaseModel):
+    """Another grant of the same call: same issuing body, same official text, a title that starts
+    the same (task 4.6). Usually the same call registered once per regime or line."""
+
+    bdns_code: str
+    title: str
+    deadline: date | None
+    status: GrantStatus
+
+
 class GrantDetail(BaseModel):
     """One grant with everything the detail view shows."""
 
@@ -98,6 +112,9 @@ class GrantDetail(BaseModel):
     ai_summary_model: str | None
     ai_summary_at: datetime | None
     updated_at: datetime = Field(description="Last time the ingestion updated this grant")
+    variants: list[GrantVariant] = Field(
+        default=[], description="The other grants of the same call (not cancelled); empty for most grants"
+    )
 
 
 class ErrorBody(BaseModel):

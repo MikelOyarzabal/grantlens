@@ -16,6 +16,7 @@ import { BENEFICIARIES } from '../filters.ts';
 import type { ViewContext } from '../router.ts';
 import { getSession } from '../session.ts';
 import { emptyState, errorState, formatDate, loadingState, statusChip } from '../ui.ts';
+import type { GrantVariant } from '../api.ts';
 import { assistantAvailable, assistantHtml, wireAssistant } from './assistant.ts';
 
 // The last search, so "Volver a los resultados" goes back to it (saved by the search view).
@@ -199,6 +200,7 @@ function detailHtml(grant: GrantDetail): string {
           // Task 3.5: only for grants with an official text (extract or PDF) to answer from.
           assistantAvailable(grant) ? assistantHtml(grant) : ''
         }
+        ${grant.variants?.length ? variantsHtml(grant.variants) : ''}
         ${
           grant.purpose
             ? `<section>
@@ -226,6 +228,25 @@ function detailHtml(grant: GrantDetail): string {
         </section>
       </div>
     </div>`;
+}
+
+// Task 4.6: the other grants of the same call (the search lists only the best one).
+function variantsHtml(variants: GrantVariant[]): string {
+  const n = variants.length;
+  return `<section aria-labelledby="variants-title">
+      <h2 id="variants-title">Más de la misma convocatoria</h2>
+      <p>El mismo organismo ha registrado esta convocatoria ${n === 1 ? 'otra vez' : `${n} veces más`} en la BDNS, con el mismo texto oficial (por ejemplo, una por línea o por régimen de ayudas). Comprueba cuál te corresponde:</p>
+      <ul class="variant-list" role="list">
+        ${variants
+          .map(
+            (v) => `<li class="variant-item">
+              <a href="/grants/${encodeURIComponent(v.bdns_code)}">${escapeHtml(v.title)}</a>
+              <span class="variant-meta">${statusChip(v.status)} ${v.deadline ? `<span>Plazo: ${formatDate(v.deadline)}</span>` : ''} <span>BDNS ${escapeHtml(v.bdns_code)}</span></span>
+            </li>`,
+          )
+          .join('')}
+      </ul>
+    </section>`;
 }
 
 // "Guardar" / "Guardada" for logged-in users; a link to the login page, which comes back

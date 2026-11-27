@@ -53,8 +53,11 @@ def match(  # sync on purpose, like /grants/search
         only_codes=candidates,
     )
     vector = embedder.encode([body.query_text])[0]
-    hits = [h for h in search.search_chunks(qdrant, vector, filters, body.limit) if h.score >= threshold]
+    # Twice as many: near-identical grants count once (task 4.6), so an alert does not report the
+    # same call several times.
+    hits = [h for h in search.search_chunks(qdrant, vector, filters, body.limit * 2) if h.score >= threshold]
     grants = db.load_grants(conn, [h.bdns_code for h in hits])
+    hits = search.collapse_variants(hits, {code: g.get("variant_key") for code, g in grants.items()})[: body.limit]
     matches = [
         Match(
             bdns_code=h.bdns_code,

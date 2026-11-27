@@ -42,7 +42,10 @@ def min_score() -> float:
         "result scores below 0.60, the LLM rewrites the query in the words of an official call and the "
         "search runs again; the rewritten search is used only if its best result scores higher, and "
         "`rewritten_query` then says what was searched. Searches that already work never call the LLM. "
-        "If the LLM does not answer within 3 s, the original query is used. `rewrite=false` turns it off."
+        "If the LLM does not answer within 3 s, the original query is used. `rewrite=false` turns it off.\n\n"
+        "**Near-identical grants.** Grants of the same issuing body with the same official text and a title "
+        "that starts the same (the same call registered several times) appear once, the best scoring; "
+        "`variant_count` says how many others there are, and the detail lists them in `variants`."
     ),
     response_model=SearchResponse,
     responses={422: {"model": ErrorResponse, "description": "Invalid query parameters"}},
@@ -72,13 +75,15 @@ def search_grants(  # sync on purpose: FastAPI runs it in a thread, and embeddin
         deadline_after=search.effective_deadline_after(deadline_after, include_closed, date.today()),
         exclude_codes=db.cancelled_codes(conn),
     )
-    hits = search.search_chunks(qdrant, vector, filters, limit)
+    # Twice as many as needed: near-identical grants are collapsed into one result (task 4.6).
+    fetch = min(limit * 2, 100)
+    hits = search.search_chunks(qdrant, vector, filters, fetch)
 
     # Task 3.6: a weak search is tried again with the query in the words of an official call.
     rewritten_query = None
     if rewrite_query and (not hits or hits[0].score < rewrite.rewrite_below()):
         if better_query := rewriter.rewrite(q):
-            better = search.search_chunks(qdrant, embedder.encode([better_query])[0], filters, limit)
+            better = search.search_chunks(qdrant, embedder.encode([better_query])[0], filters, fetch)
             if better and (not hits or better[0].score > hits[0].score):
                 hits, rewritten_query = better, better_query
 
@@ -89,15 +94,19 @@ def search_grants(  # sync on purpose: FastAPI runs it in a thread, and embeddin
             query=q, results=[], min_score=minimum, approximate_available=True, rewritten_query=rewritten_query
         )
     grants = db.load_grants(conn, [hit.bdns_code for hit in hits])
+    hits = [hit for hit in hits if hit.bdns_code in grants]  # in Qdrant but not in grants-db: skip
+    keys = {code: grant.get("variant_key") for code, grant in grants.items()}
+    hits = search.collapse_variants(hits, keys)[:limit]
+    others = db.variant_counts(conn, [k for hit in hits if (k := keys[hit.bdns_code])], include_closed)
 
     results = [
         SearchResult(
             **grants[hit.bdns_code],
             score=round(hit.score, 4),
             snippet=search.make_snippet(hit.chunk_text),
+            variant_count=others.get(keys[hit.bdns_code], 0),
         )
         for hit in hits
-        if hit.bdns_code in grants  # in Qdrant but not in grants-db: should not happen, skip it
     ]
     return SearchResponse(
         query=q, results=results, min_score=minimum, approximate=unclear, rewritten_query=rewritten_query
@@ -126,4 +135,4 @@ def get_grant(
     grant = db.load_grant_detail(conn, bdns_code)
     if grant is None:
         raise HTTPException(status_code=404, detail=f"Grant {bdns_code} not found")
-    return GrantDetail(**grant)
+    return GrantDetail(**grant, variants=db.load_variants(conn, bdns_code))

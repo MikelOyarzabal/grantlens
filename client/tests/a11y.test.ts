@@ -48,6 +48,7 @@ function grant(extra: Partial<GrantDetail> = {}): GrantDetail {
     ai_summary_model: 'ollama:qwen3:8b',
     ai_summary_at: '2026-11-22T18:00:00Z',
     updated_at: '2026-11-20T10:00:00Z',
+    variants: [],
     ...extra,
   };
 }
@@ -66,6 +67,7 @@ const RESULTS: SearchResult[] = [
   score: 0.71,
   snippet: 'Fragmento más relevante de la convocatoria…',
   has_summary: has_summary as boolean,
+  variant_count: bdns_code === '942109' ? 2 : 0, // task 4.6: "y 2 más de la misma convocatoria"
 }));
 
 const FAVORITES: Favorite[] = [
@@ -254,6 +256,24 @@ describe('accessibility (axe-core)', () => {
     for (let i = 0; i < 6; i++) await settle();
     expect(document.querySelector('.assistant-answer')!.textContent).toContain('[1]');
     document.querySelectorAll('details').forEach((d) => (d.open = true));
+    expect(await violations()).toEqual([]);
+  });
+
+  it('search results with "y 2 más", and a detail with the other grants of the same call', async () => {
+    await open('/?q=becas+erasmus');
+    expect(document.querySelector('.grant-card-variants')!.textContent).toBe('y 2 más de la misma convocatoria');
+    expect(await violations()).toEqual([]);
+
+    api = {
+      grant: grant({
+        variants: [
+          { bdns_code: '942110', title: 'Becas de movilidad Erasmus+ 2026-2027 (línea 2)', deadline: '2026-12-31', status: 'open' },
+          { bdns_code: '942111', title: 'Becas de movilidad Erasmus+ 2026-2027 (línea 3)', deadline: null, status: 'unknown' },
+        ],
+      }),
+    };
+    await open('/grants/942109');
+    expect(document.querySelectorAll('.variant-list a').length).toBe(2);
     expect(await violations()).toEqual([]);
   });
 

@@ -124,6 +124,21 @@ def search_chunks(qdrant: QdrantClient, vector: list[float], filters: Filters, l
     ]
 
 
+def collapse_variants(hits: list[Hit], keys: dict[str, str | None]) -> list[Hit]:
+    """Keep only the best hit of each group of near-identical grants (task 4.6). Hits come best
+    first, so the first of each group is kept. A grant without a group key is never collapsed."""
+    seen: set[str] = set()
+    kept = []
+    for hit in hits:
+        key = keys.get(hit.bdns_code)
+        if key is not None:
+            if key in seen:
+                continue
+            seen.add(key)
+        kept.append(hit)
+    return kept
+
+
 def make_snippet(text: str, length: int = SNIPPET_LENGTH) -> str:
     """The chunk on one line, cut at a word boundary."""
     text = re.sub(r"\s+", " ", text).strip()
