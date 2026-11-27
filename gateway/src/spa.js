@@ -15,4 +15,7 @@ export async function registerSpa(app, { clientDir }) {
       }
     },
   });
+  // Task 4.7: GraphiQL is client/public/graphiql/index.html. Without the final slash its
+  // relative links (./vendor/...) would break and the SPA would answer instead.
+  app.get('/graphiql', (request, reply) => reply.redirect('/graphiql/'));
 }

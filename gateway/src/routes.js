@@ -14,6 +14,8 @@ export const ROUTES = [
   { prefix: '/grants', service: 'search-service', auth: false },
   // Task 3.5: only for logged-in users, and with a lower limit (an LLM answer takes seconds).
   { prefix: '/assistant', service: 'search-service', auth: true, rateLimit: 'assistant' },
+  // Task 4.7: read-only GraphQL over the same search and detail (the general rate limit).
+  { prefix: '/graphql', service: 'search-service', auth: false },
 ];
 
 // The route of the table a service path belongs to, e.g. /favorites/{id} -> /favorites.

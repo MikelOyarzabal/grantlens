@@ -68,6 +68,39 @@ def search_grants(  # sync on purpose: FastAPI runs it in a thread, and embeddin
     conn: psycopg.Connection = Depends(db.get_conn),
     rewriter: rewrite.Rewriter = Depends(rewrite.get_query_rewriter),
 ) -> SearchResponse:
+    return run_search(
+        q,
+        region=region,
+        beneficiary=beneficiary,
+        deadline_after=deadline_after,
+        include_closed=include_closed,
+        limit=limit,
+        approximate=approximate,
+        rewrite_query=rewrite_query,
+        qdrant=qdrant,
+        embedder=embedder,
+        conn=conn,
+        rewriter=rewriter,
+    )
+
+
+def run_search(
+    q: str,
+    *,
+    region: str | None,
+    beneficiary: str | None,
+    deadline_after: date | None,
+    include_closed: bool,
+    limit: int,
+    approximate: bool,
+    rewrite_query: bool,
+    qdrant: QdrantClient,
+    embedder: Embedder,
+    conn: psycopg.Connection,
+    rewriter: rewrite.Rewriter,
+) -> SearchResponse:
+    """The search of GET /grants/search, shared with GraphQL (searchGrants), so that both always
+    give the same results: filters, minimum score, near-identical grants and rewriting."""
     vector = embedder.encode([q])[0]
     filters = search.Filters(
         region=region,
@@ -132,7 +165,15 @@ def get_grant(
     bdns_code: Annotated[str, Path(pattern=r"^\d{1,10}$", description="BDNS code", examples=["939853"])],
     conn: psycopg.Connection = Depends(db.get_conn),
 ) -> GrantDetail:
-    grant = db.load_grant_detail(conn, bdns_code)
+    grant = load_detail(conn, bdns_code)
     if grant is None:
         raise HTTPException(status_code=404, detail=f"Grant {bdns_code} not found")
+    return grant
+
+
+def load_detail(conn: psycopg.Connection, bdns_code: str) -> GrantDetail | None:
+    """The detail of GET /grants/{bdns_code}, shared with GraphQL (grant)."""
+    grant = db.load_grant_detail(conn, bdns_code)
+    if grant is None:
+        return None
     return GrantDetail(**grant, variants=db.load_variants(conn, bdns_code))

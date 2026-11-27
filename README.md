@@ -45,6 +45,8 @@ Individual project for the DASW course (Universidad de Deusto, 2026). It is a wo
 
 **REST API with OpenAPI 3.** Everything the web client does goes through the documented API at <http://localhost:8080/api/docs>.
 
+**GraphQL, read only.** The same search and grant detail as GraphQL at `/api/graphql`, with the same results as the REST API (tested on the 10 evaluation queries). Explore it with GraphiQL at <http://localhost:8080/graphiql/>, which is served locally, so it also works without the internet. Schema and examples: [docs/graphql.md](docs/graphql.md).
+
 ![Swagger UI of the GrantLens API](docs/screenshots/readme/api-docs.png)
 
 Also: accessible interface (WCAG 2.2 AA, checked with axe-core and by hand: keyboard only, screen reader announcements, 320 px and 200 % text), nightly data updates that catch up after the computer was off, and the same error format in every service.
@@ -154,6 +156,7 @@ When it is up:
 | --- | --- |
 | <http://localhost:8080> | Web client |
 | <http://localhost:8080/api/docs> | API documentation (Swagger UI) |
+| <http://localhost:8080/graphiql/> | GraphQL explorer (GraphiQL) for `/api/graphql` |
 | <http://localhost:8080/api/health> | Status of every service, and `last_ingest_ok_at` (end of the last successful data load) |
 
 Wait until all services are `ok`:
@@ -362,6 +365,7 @@ The BOE open-data API was considered as a second source (optional task 3.4) but 
 | [docs/search-eval.md](docs/search-eval.md) | Search evaluation (10 queries) and the calibration of the minimum scores of the search and the alerts |
 | [docs/assistant-eval.md](docs/assistant-eval.md) | Assistant evaluation (9 questions, 3 prompt versions) |
 | [docs/frontend-review.md](docs/frontend-review.md) | Review of the client against Modern Web Guidance, and the axe-core audit |
+| [docs/graphql.md](docs/graphql.md) | The read-only GraphQL API: schema, examples, and the check that it gives the same results as REST |
 | <http://localhost:8080/api/docs> | The API (OpenAPI 3, Swagger UI), with the routes of both services; `/api/openapi.json` for the spec |
 
 ## Credits

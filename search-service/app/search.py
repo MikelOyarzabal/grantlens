@@ -118,10 +118,14 @@ def search_chunks(qdrant: QdrantClient, vector: list[float], filters: Filters, l
         group_size=1,
         with_payload=["chunk_text"],
     )
-    return [
+    hits = [
         Hit(bdns_code=str(group.id), score=group.hits[0].score, chunk_text=group.hits[0].payload["chunk_text"])
         for group in result.groups
     ]
+    # Grants with the same text tie on the score, and Qdrant does not keep the order of a tie from
+    # one call to the next. Ties go by BDNS code, so the same search always gives the same order
+    # (REST and GraphQL, and the evaluation in docs/search-eval.md).
+    return sorted(hits, key=lambda h: (-h.score, h.bdns_code))
 
 
 def collapse_variants(hits: list[Hit], keys: dict[str, str | None]) -> list[Hit]:

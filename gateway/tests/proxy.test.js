@@ -179,7 +179,7 @@ describe('routes that are not public', () => {
   });
 
   // app.inject() and fetch() resolve "..", so these are sent as they are with node:http.
-  it.each(['/api/grants/../internal/match', '/api/grants/%2e%2e/internal/match', '/api/grants/%2E%2E%2Finternal'])(
+  it.each(['/api/grants/../internal/match', '/api/grants/%2e%2e/internal/match', '/api/grants/%2E%2E%2Finternal', '/api/graphql/../internal/match'])(
     'refuses dot segments in %s',
     async (path) => {
       const app = await gateway();
@@ -325,5 +325,27 @@ describe('OpenAPI and /api/docs', () => {
     expect(page.statusCode).toBe(200);
     expect(page.headers['content-type']).toContain('text/html');
     expect(Object.keys(json.json().paths)).toContain('/api/grants/search');
+  });
+});
+
+describe('GraphQL (task 4.7)', () => {
+  it('forwards /api/graphql to search-service, without a session', async () => {
+    const app = await gateway();
+    const payload = { query: '{ grant(bdnsCode: "1") { title } }' };
+    const res = await app.inject({ method: 'POST', url: '/api/graphql', payload });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().received).toMatchObject({ service: 'search-service', method: 'POST', url: '/graphql', body: payload });
+    const page = await app.inject({ method: 'GET', url: '/api/graphql' });
+    expect(page.json().received).toMatchObject({ service: 'search-service', method: 'GET', url: '/graphql' });
+  });
+
+  it('shares the general rate limit', async () => {
+    const app = await gateway({ rateLimit: { max: 2, timeWindow: '1 minute' } });
+    const ask = () => app.inject({ method: 'POST', url: '/api/graphql', payload: { query: '{ __typename }' } });
+    expect((await ask()).statusCode).toBe(200);
+    expect((await ask()).statusCode).toBe(200);
+    const res = await ask();
+    expect(res.statusCode).toBe(429);
+    expect(res.json().error.code).toBe('RATE_LIMITED');
   });
 });

@@ -84,7 +84,7 @@ Then open "Fragmentos de la convocatoria usados" to show where the answer comes 
 ## Demo script (suggested order)
 
 1. The problem and the architecture: the diagram in the README, `/api/docs` (two services, one spec,
-   the lock on protected routes).
+   the lock on protected routes) and, if there is time, the same search in GraphiQL (`/graphiql/`).
 2. Search: the comedor query, then filters, then "xqzwv" for the minimum score.
 3. Detail: the AI summary and its label, the official link.
 4. Log in, save, Mis ayudas (status, notes, deadlines), alerts and "Comprobar ahora".
@@ -99,6 +99,7 @@ Then open "Fragmentos de la convocatoria usados" to show where the answer comes 
 | Ollama or the GPU fails | Summaries are already stored and still show. For the assistant, show the backup video, or switch to `LLM_PROVIDER=gemini` with a key in `.env` and `docker compose up -d search-service` (prepare and test the key beforehand) |
 | Docker does not start, or the laptop fails | Play the backup video |
 | The network of the room blocks something | Nothing in the demo needs the network once the stack is up and the models are downloaded |
+| GraphiQL does not open or looks wrong | It is served locally (`/graphiql/`), with no CDN. If it still fails, show the same query from the terminal with the PowerShell or curl example of [graphql.md](graphql.md) |
 
 ## Backup video
 

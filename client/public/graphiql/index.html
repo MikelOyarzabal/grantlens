@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GraphiQL · GrantLens</title>
+    <!-- Task 4.7: GraphiQL served by the gateway itself, without a CDN, so it also works offline.
+         The vendor files are copied from node_modules by vite.config.ts when the client is built. -->
+    <link rel="stylesheet" href="./vendor/graphiql.min.css" />
+    <style>
+      html, body, #graphiql { height: 100%; margin: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="graphiql">Cargando GraphiQL…</div>
+    <script src="./vendor/react.production.min.js"></script>
+    <script src="./vendor/react-dom.production.min.js"></script>
+    <script src="./vendor/graphiql.min.js"></script>
+    <script>
+      const defaultQuery = `# GrantLens: read-only GraphQL over the same search and detail as the REST API.
+# Examples and the schema: docs/graphql.md. Press Ctrl+Enter to run.
+
+query Search {
+  searchGrants(q: "ayudas para el comedor escolar y los libros de texto de mis hijos", limit: 5) {
+    minScore
+    approximateAvailable
+    results { bdnsCode title region deadline status score variantCount }
+  }
+}
+
+query Detail {
+  grant(bdnsCode: "936415") {
+    title issuingBody deadline status aiSummary sourceUrl
+    variants { bdnsCode title }
+  }
+}
+`;
+      const fetcher = GraphiQL.createFetcher({ url: '/api/graphql' });
+      ReactDOM.createRoot(document.getElementById('graphiql')).render(
+        React.createElement(GraphiQL, { fetcher, defaultQuery, defaultEditorToolsVisibility: false }),
+      );
+    </script>
+  </body>
+</html>

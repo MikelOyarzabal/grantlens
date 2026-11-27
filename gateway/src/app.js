@@ -55,7 +55,8 @@ export async function buildApp({
           'to users-service or search-service. Routes marked with a lock need ' +
           '`Authorization: Bearer <token>` (get one with `/api/auth/login`). Every error has the ' +
           'format `{ "error": { "code": "...", "message": "..." } }`; too many requests answer ' +
-          '429 `RATE_LIMITED`.',
+          '429 `RATE_LIMITED`. The same search and grant detail are also available as read-only ' +
+          'GraphQL at `/api/graphql` (open it in the browser for GraphiQL; see docs/graphql.md).',
       },
       tags: [{ name: 'health', description: 'Status of the gateway and every service.' }],
     },

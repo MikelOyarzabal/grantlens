@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException
 
 from app import assistant as rag
 from app import search
+from app.graphql_api import router as graphql_router
 from app.routes import assistant, grants, health, internal
 from common.llm.provider import LLMError
 from common.migrate import run_migrations
@@ -105,6 +106,8 @@ app.include_router(grants.router)
 app.include_router(health.router)
 app.include_router(internal.router)
 app.include_router(assistant.router)
+# Read-only GraphQL over the same search and detail (optional task 4.7), not in the OpenAPI spec
+app.include_router(graphql_router, include_in_schema=False)
 
 
 # ---------- errors: { "error": { "code": ..., "message": ... } } in every service ----------

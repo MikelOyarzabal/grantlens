@@ -266,3 +266,28 @@ def test_the_search_shows_each_call_once_with_how_many_more(client, monkeypatch)
     assert [r["variant_count"] for r in body["results"]] == [1, 0, 0]
     assert seen == {"keys": ["k"], "include_closed": False}
     assert "variant_key" not in body["results"][0]  # internal: not in the API
+
+
+def test_ties_are_ordered_by_bdns_code(monkeypatch):
+    # Two grants with the same text score the same; Qdrant may return them in either order
+    class Group:
+        def __init__(self, code, score):
+            self.id = code
+            self.hits = [type("H", (), {"score": score, "payload": {"chunk_text": "t"}})()]
+
+    class FakeQdrant:
+        def __init__(self, codes):
+            self.codes = codes
+
+        def query_points_groups(self, *args, **kwargs):
+            return type("R", (), {"groups": [Group(c, s) for c, s in self.codes]})()
+
+    for order in (
+        [("935302", 0.72), ("935301", 0.72), ("900000", 0.9)],
+        [("935301", 0.72), ("935302", 0.72), ("900000", 0.9)],
+    ):
+        assert [h.bdns_code for h in search_chunks(FakeQdrant(order), [0], Filters(), 3)] == [
+            "900000",
+            "935301",
+            "935302",
+        ]

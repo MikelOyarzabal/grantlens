@@ -4,5 +4,7 @@ psycopg[binary]>=3.2,<4
 httpx>=0.27,<1
 qdrant-client>=1.20,<2
 sentence-transformers>=6.2,<7
+# Read-only GraphQL endpoint (task 4.7)
+strawberry-graphql[fastapi]>=0.341,<0.342
 # LLM of the assistant (task 3.5): only used with LLM_PROVIDER=anthropic (official SDK)
 anthropic>=1,<2

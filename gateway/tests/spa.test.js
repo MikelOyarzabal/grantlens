@@ -13,6 +13,8 @@ beforeAll(() => {
   mkdirSync(join(clientDir, 'assets'));
   writeFileSync(join(clientDir, 'index.html'), '<!doctype html><title>GrantLens</title>');
   writeFileSync(join(clientDir, 'assets', 'index-abc123.js'), 'console.log(1)');
+  mkdirSync(join(clientDir, 'graphiql'));
+  writeFileSync(join(clientDir, 'graphiql', 'index.html'), '<!doctype html><title>GraphiQL</title>');
 });
 
 afterAll(() => rmSync(clientDir, { recursive: true, force: true }));
@@ -50,6 +52,15 @@ describe('web client served by the gateway', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe('console.log(1)');
     expect(res.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+  });
+
+  it('serves GraphiQL from the client files, also without the final slash (task 4.7)', async () => {
+    const app = await gateway();
+    const page = await app.inject({ method: 'GET', url: '/graphiql/' });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('<title>GraphiQL</title>');
+    const bare = await app.inject({ method: 'GET', url: '/graphiql' });
+    expect([bare.statusCode, bare.headers.location]).toEqual([302, '/graphiql/']);
   });
 
   it('answers 404 to a missing file instead of the HTML page', async () => {
