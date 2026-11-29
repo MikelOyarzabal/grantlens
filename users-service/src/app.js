@@ -15,7 +15,7 @@ export async function buildApp({
   jwtExpiresIn = '7d',
   bcryptRounds = 12,
   logger = false,
-  searchUrl = 'http://search-service:8000', // for "Comprobar ahora" (POST /alerts/check)
+  searchUrl = 'http://search-service:8000', // "Comprobar ahora" (POST /alerts/check) and recommendations
   fetchImpl = fetch,
 } = {}) {
   const app = Fastify({ logger });
@@ -47,7 +47,7 @@ export async function buildApp({
   await app.register(healthRoutes, { db });
   await app.register(authRoutes, { db, bcryptRounds });
   // Protected routes: each plugin checks the X-User-Id header set by the gateway.
-  await app.register(meRoutes, { db });
+  await app.register(meRoutes, { db, searchUrl, fetchImpl });
   await app.register(favoritesRoutes, { db });
   await app.register(alertsRoutes, { db, searchUrl, fetchImpl });
 

@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.recommend import AgeRange, InterestId
 from common.models import BeneficiaryType, GrantStatus, Region
 
 REGION_DESCRIPTION = (
@@ -73,6 +74,45 @@ class Match(BaseModel):
 class MatchResponse(BaseModel):
     min_score: float = Field(description="Matches score at least this (MATCH_MIN_SCORE)")
     matches: list[Match]
+
+
+class RecommendRequest(BaseModel):
+    """The parts of a profile that recommendations use (never the user's name or email)."""
+
+    interests: list[InterestId] = Field(min_length=1, max_length=13, examples=[["educacion", "movilidad"]])
+    region: Region | None = Field(default=None, description="Without it, only grants of the State are recommended")
+    beneficiary: BeneficiaryType | None = None
+    age_range: AgeRange | None = None
+    limit: int = Field(default=5, ge=1, le=10)
+
+
+class Recommendation(BaseModel):
+    bdns_code: str
+    title: str
+    issuing_body: str | None
+    region: Region | None
+    deadline: date | None
+    status: GrantStatus = Field(description="'open' or 'unknown': closed and cancelled grants are never recommended")
+    score: float
+    snippet: str
+    has_summary: bool
+    variant_count: int = 0
+    interests: list[InterestId] = Field(description="The interests of the profile whose search found it")
+    reason: str = Field(
+        description="Why it is recommended, in Spanish, e.g. 'Por tu interés en Cultura · En País Vasco'"
+    )
+
+
+class InterestQuery(BaseModel):
+    interest: InterestId
+    query: str = Field(description="The search written by hand for this interest and profile")
+
+
+class RecommendResponse(BaseModel):
+    min_score: float = Field(description="Recommendations score at least this (RECOMMEND_MIN_SCORE)")
+    national_only: bool = Field(description="True when the profile has no region: only grants of the State")
+    queries: list[InterestQuery]
+    recommendations: list[Recommendation]
 
 
 class GrantVariant(BaseModel):

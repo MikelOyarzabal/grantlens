@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from worker.normalize import (
     UPSERT_SQL,
+    clean_title,
     compute_status,
     map_beneficiaries,
     map_region,
@@ -106,6 +107,16 @@ def test_map_beneficiaries():
 def test_strip_html_handles_entities_and_word_bullets():
     assert strip_html("<p>Plazo: 15&nbsp;d&iacute;as</p><p>&#61623; Requisito</p>") == ("Plazo: 15 días\n• Requisito")
     assert strip_html("") is None
+
+
+def test_title_is_one_line_with_single_spaces():
+    # 935394 arrives with a line break in the middle of its title.
+    assert clean_title("BECAS DE APOYO\nA LA ESCOLARIZACIÓN, CURSO 2026/2027") == (
+        "BECAS DE APOYO A LA ESCOLARIZACIÓN, CURSO 2026/2027"
+    )
+    assert clean_title("  SUBVENCIONES  PARA\r\n\tENTIDADES ") == "SUBVENCIONES PARA ENTIDADES"
+    detail = {**COMPETITIVE, "descripcion": "Ayudas  al\nalquiler "}
+    assert to_record(detail, today=TODAY).title == "Ayudas al alquiler"
 
 
 def test_compute_status():

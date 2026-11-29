@@ -49,6 +49,11 @@ def _clean(text: str | None) -> str | None:
     return text or None
 
 
+def clean_title(text: str) -> str:
+    """One line: the BDNS keeps the line breaks and double spaces typed in the title (e.g. 935394)."""
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def _parse_date(value: str | None) -> date | None:
     return date.fromisoformat(value) if value else None
 
@@ -109,7 +114,7 @@ def to_record(detail: dict, today: date | None = None) -> GrantRecord:
 
     return GrantRecord(
         bdns_code=code,
-        title=detail["descripcion"].strip(),
+        title=clean_title(detail["descripcion"]),
         issuing_body=_clean(organo.get("nivel3")) or _clean(organo.get("nivel2")),
         region=map_region(detail.get("regiones") or [], organo),
         beneficiary_types=map_beneficiaries(detail.get("tiposBeneficiarios") or []),

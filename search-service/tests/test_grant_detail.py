@@ -121,7 +121,7 @@ def spec():
 
 def test_operation_ids_are_short(spec):
     ids = {op["operationId"] for path in spec["paths"].values() for op in path.values()}
-    assert ids == {"search_grants", "get_grant", "health", "match", "chat"}
+    assert ids == {"search_grants", "get_grant", "health", "match", "recommend", "chat"}
 
 
 def test_every_error_response_uses_the_common_format(spec):

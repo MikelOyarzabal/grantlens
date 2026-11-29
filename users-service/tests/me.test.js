@@ -65,14 +65,14 @@ describe('GET /me', () => {
 
 describe('PATCH /me', () => {
   it('changes only the fields sent', async () => {
-    await call('PATCH', '/me', { payload: { region: 'País Vasco', interests: ['erasmus'] } });
+    await call('PATCH', '/me', { payload: { region: 'País Vasco', interests: ['educacion', 'movilidad'] } });
     const res = await call('PATCH', '/me', { payload: { name: ' Ane M. ', beneficiary_type: 'persona_fisica' } });
 
     expect(res.statusCode).toBe(200);
     expect(res.json().name).toBe('Ane M.');
     expect(res.json().profile).toEqual({
       region: 'País Vasco', beneficiary_type: 'persona_fisica', age_range: null,
-      interests: ['erasmus'], language: 'es',
+      interests: ['educacion', 'movilidad'], language: 'es',
     }); // prettier-ignore
     expect((await call('GET', '/me')).json()).toEqual(res.json()); // saved
   });
@@ -97,7 +97,8 @@ describe('PATCH /me', () => {
     ['an unknown age range', { age_range: '30' }],
     ['a blank name', { name: '  ' }],
     ['a null name', { name: null }],
-    ['too many interests', { interests: Array.from({ length: 21 }, (_, i) => `tema ${i}`) }],
+    ['an interest that is not in the list', { interests: ['astrologia'] }],
+    ['a repeated interest', { interests: ['cultura', 'cultura'] }],
   ])('rejects %s with 422', async (_, payload) => {
     const res = await call('PATCH', '/me', { payload });
 

@@ -1,7 +1,11 @@
-// GET /me and PATCH /me: the logged-in user and their profile (task 2.2).
+// GET /me and PATCH /me: the logged-in user and their profile (task 2.2), and
+// GET /me/recommendations: grants for the profile, from search-service ("Convocatorias para ti").
 import { requireUser, userNotFound } from '../current-user.js';
-import { requireSomeField } from '../errors.js';
-import { getMeSchema, patchMeSchema } from '../schemas/me.js';
+import { httpError, requireSomeField } from '../errors.js';
+import { INTERESTS } from '../schemas/common.js';
+import { getMeSchema, getRecommendationsSchema, patchMeSchema } from '../schemas/me.js';
+
+export const RECOMMENDATIONS_LIMIT = 5;
 
 export const ME_SQL = `
 SELECT u.id, u.email, u.name, u.created_at,
@@ -25,7 +29,35 @@ function toMe(row) {
   return { id, email, name, created_at, profile: { region, beneficiary_type, age_range, interests, language } };
 }
 
-export default async function meRoutes(app, { db }) {
+// POST /internal/recommend of search-service. Only the profile fields it needs: never the name or
+// the email. A 503 if search-service does not answer.
+export async function fetchRecommendations(searchUrl, profile, interests, { fetchImpl = fetch } = {}) {
+  let res = null;
+  try {
+    res = await fetchImpl(`${searchUrl}/internal/recommend`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        interests,
+        region: profile.region,
+        beneficiary: profile.beneficiary_type,
+        age_range: profile.age_range,
+        limit: RECOMMENDATIONS_LIMIT,
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    // not reachable: answered below
+  }
+  if (!res || res.status >= 500) {
+    throw httpError(503, 'SERVICE_UNAVAILABLE', 'search-service is not available, try again later');
+  }
+  if (!res.ok) throw new Error(`search-service answered ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
+// `searchUrl`: search-service. `fetchImpl`: replaced in the tests.
+export default async function meRoutes(app, { db, searchUrl, fetchImpl }) {
   app.addHook('onRequest', requireUser);
 
   async function loadMe(userId) {
@@ -35,6 +67,22 @@ export default async function meRoutes(app, { db }) {
   }
 
   app.get('/me', { schema: getMeSchema }, async (request) => loadMe(request.userId));
+
+  app.get('/me/recommendations', { schema: getRecommendationsSchema }, async (request) => {
+    const { profile } = await loadMe(request.userId);
+    const nationalOnly = !profile.region;
+    // Interests saved before the fixed list (free text) are ignored.
+    const interests = profile.interests.filter((i) => INTERESTS.includes(i));
+    if (interests.length === 0) {
+      return { status: 'empty_profile', national_only: nationalOnly, recommendations: [] };
+    }
+    const { recommendations } = await fetchRecommendations(searchUrl, profile, interests, { fetchImpl });
+    return {
+      status: recommendations.length ? 'ok' : 'no_clear_results',
+      national_only: nationalOnly,
+      recommendations,
+    };
+  });
 
   app.patch('/me', { schema: patchMeSchema }, async (request) => {
     requireSomeField(request.body);

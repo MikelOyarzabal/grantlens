@@ -13,6 +13,13 @@ export const REGIONS = [
 // a user is always one of these four.
 export const BENEFICIARY_TYPES = ['persona_fisica', 'asociacion', 'pyme_autonomo', 'gran_empresa'];
 
+// The fixed list of interests of the profile ("Convocatorias para ti"). Same ids as search-service
+// (app/recommend.py, INTERESTS), which keeps the search written by hand for each one, and the client.
+export const INTERESTS = [
+  'educacion', 'movilidad', 'investigacion', 'emprender', 'empleo', 'innovacion', 'vivienda',
+  'familia', 'social', 'cultura', 'deporte', 'medio_ambiente', 'agricultura',
+]; // prettier-ignore
+
 export const uuid = { type: 'string', format: 'uuid' };
 
 // Set by the gateway after checking the JWT (PLAN.md, rule 3). Documented on every protected route.
