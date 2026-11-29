@@ -5,7 +5,9 @@ universities give "ES - ESPAÑA" or "XXXX - TODO EL MUNDO" for a local call, so 
 alone would tag them as national. The rule (decided on 18 Nov):
 
 1. If the NUTS codes point to a single community, that community.
-2. Otherwise, 'España' only if the issuing body is the State (`organo.nivel1 == 'ESTADO'`).
+2. Otherwise, 'España' only if the issuing body is the State (`organo.nivel1 == 'ESTADO'`) and
+   its NUTS codes do not name specific communities (29 Nov, `state_region`): a State grant for
+   one community gets it (also with an "outside Europe" code), and one for several gets None.
 3. Otherwise, the community of the issuing body:
    - AUTONOMICA: `nivel2` is the community ("REGIÓN DE MURCIA");
    - LOCAL: `nivel2` is a town council or a provincial council ("CABRA",
@@ -184,8 +186,26 @@ def map_region(regions: list[dict], organo: dict | None = None, places: dict | N
         return community
     organo = organo or {}
     if plain(organo.get("nivel1") or "") == "ESTADO":
-        return NATIONAL
+        return state_region(regions)
     return community_from_body(organo, places)
+
+
+# Whole-country NUTS codes: "ES - ESPAÑA" and "XXXX - TODO EL MUNDO".
+WHOLE_COUNTRY = {"ES", "XXXX"}
+
+
+def state_region(regions: list[dict]) -> str | None:
+    """A State grant is national unless its NUTS codes name specific communities (29 Nov): the
+    FP awards 936166 are only for Ceuta and Melilla (and the embassy in Morocco, "XXX"). One
+    community -> that one; several -> None, because a grant has a single region."""
+    codes = [(r.get("descripcion") or "").split(" - ")[0].strip().upper() for r in regions]
+    spanish = [c for c in codes if c.startswith("ES")]  # "XXX": outside Europe, not a place in Spain
+    if not spanish or WHOLE_COUNTRY & set(codes):
+        return NATIONAL
+    communities = {community_of(c) for c in spanish}
+    if len(communities) == 1 and None not in communities:
+        return communities.pop()
+    return None  # several communities, or a NUTS 1 area (ES2 = Noreste) that covers several
 
 
 # ---------- catalog refresh ----------

@@ -40,6 +40,21 @@ def test_state_grant_with_spain_or_world_is_national():
     assert map_region(WORLD, body("ESTADO", "CONSORCIO CASA ÁFRICA"), PLACES) == "España"
 
 
+def test_state_grant_for_specific_communities_is_not_national():
+    state = body("ESTADO", "MINISTERIO DE EDUCACIÓN, FORMACIÓN PROFESIONAL Y DEPORTES")
+    outside = {"descripcion": "XXX - Regiones o países no europeos, no contemplados en NUTS"}
+    ceuta, melilla = (
+        {"descripcion": "ES63 - CIUDAD AUTONOMA DE CEUTA"},
+        {"descripcion": "ES64 - CIUDAD AUTONOMA DE MELILLA"},
+    )
+    # 936166: FP awards for Ceuta, Melilla and the embassy in Morocco. Two places, one column.
+    assert map_region([ceuta, melilla, outside], state) is None
+    assert map_region([ceuta, outside], state) == "Ceuta"  # outside Europe is not a place in Spain
+    assert map_region([{"descripcion": "ES2 - NORESTE"}], state) is None  # covers several
+    assert map_region([outside], state) == "España"  # nothing in Spain named: as before
+    assert map_region([], state) == "España"
+
+
 def test_nuts_with_one_community_wins_over_the_body():
     assert map_region([{"descripcion": "ES21 - PAÍS VASCO"}], body("LOCAL", "CABRA"), PLACES) == "País Vasco"
 

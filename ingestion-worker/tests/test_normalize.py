@@ -80,10 +80,10 @@ STATE = {"nivel1": "ESTADO", "nivel2": "MINISTERIO DE CULTURA"}
         (["ES3 - COMUNIDAD DE MADRID"], "Comunidad de Madrid"),  # NUTS 1 with one community
         (["ES705 - Gran Canaria"], "Canarias"),
         (["ES - ESPAÑA "], "España"),
-        (["ES2 - NORESTE"], "España"),  # NUTS 1 with several communities
+        (["ES2 - NORESTE"], None),  # NUTS 1 with several communities: not the whole State (29 Nov)
         (["XXXX - TODO EL MUNDO"], "España"),
         (["ES511 - Barcelona", "ES514 - Tarragona"], "Cataluña"),  # two provinces, one community
-        (["ES511 - Barcelona", "ES30 - COMUNIDAD DE MADRID"], "España"),  # several communities
+        (["ES511 - Barcelona", "ES30 - COMUNIDAD DE MADRID"], None),  # several communities (29 Nov)
         ([], "España"),
     ],
 )
