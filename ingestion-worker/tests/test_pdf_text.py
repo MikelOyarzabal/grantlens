@@ -175,3 +175,10 @@ def test_a_download_error_leaves_the_grant_for_the_next_run():
 
     assert fill_pdf_texts(conn, FakeSource({}, failing={1})) == 0
     assert conn.saved == {}  # pdf_checked_at not set: tried again next time
+
+
+def test_nul_characters_are_removed_before_saving():
+    # PostgreSQL refuses NUL in text; one PDF of the 29 Nov load made the whole load fail.
+    conn = FakeConn([("100", {"documentos": [doc(1, "Texto en castellano de la convocatoria")]})])
+    assert fill_pdf_texts(conn, FakeSource({1: "Texto" + chr(0) + " de las bases"})) == 1
+    assert conn.saved == {"100": "Texto de las bases"}

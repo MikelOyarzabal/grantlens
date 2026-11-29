@@ -130,6 +130,10 @@ def fill_pdf_texts(conn: psycopg.Connection, source: DocumentSource, limit: int 
         except BdnsError as exc:
             log.error("Skipping the PDFs of grant %s for now: %s", code, exc)  # retried next run
             continue
+        if text is not None:
+            # Some PDFs give NUL characters, which PostgreSQL refuses in a text column (and the
+            # text cached before this fix may have them): without this, the whole load failed.
+            text = text.replace(chr(0), "") or None
         conn.execute(SAVE_SQL, (text, code))
         found += text is not None
         if i % 50 == 0:
