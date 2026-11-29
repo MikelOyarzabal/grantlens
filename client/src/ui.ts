@@ -86,6 +86,7 @@ export interface GrantCardData {
   status: GrantStatus;
   snippet?: string;
   variant_count?: number;
+  reason?: string; // why it is recommended ("Convocatorias para ti")
 }
 
 // "y 1 más de la misma convocatoria" / "y 3 más…" (task 4.6).
@@ -109,6 +110,7 @@ export function grantCard(grant: GrantCardData, actionsHtml = '', { lowRelevance
         <span class="grant-card-body">BDNS ${escapeHtml(grant.bdns_code)}</span>
       </div>
     </header>
+    ${grant.reason ? `<p class="grant-card-reason">${escapeHtml(grant.reason)}</p>` : ''}
     ${grant.issuing_body ? `<p class="grant-card-body">${escapeHtml(grant.issuing_body)}</p>` : ''}
     ${grant.snippet ? `<p class="grant-card-snippet">${escapeHtml(grant.snippet)}</p>` : ''}
     <dl class="grant-card-meta">

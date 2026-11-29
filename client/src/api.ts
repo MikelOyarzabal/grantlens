@@ -104,6 +104,40 @@ export function getMe(): Promise<Me> {
   return request<Me>('GET', '/me');
 }
 
+// Only the fields sent are changed; null clears one.
+export type ProfileChanges = Partial<Pick<Profile, 'region' | 'beneficiary_type' | 'age_range' | 'interests'>>;
+
+export function updateProfile(changes: ProfileChanges): Promise<Me> {
+  return request<Me>('PATCH', '/me', changes);
+}
+
+// "Convocatorias para ti": up to 5 grants for the profile, each with why it is recommended.
+export interface Recommendation {
+  bdns_code: string;
+  title: string;
+  issuing_body: string | null;
+  region: string | null;
+  deadline: string | null;
+  status: GrantStatus;
+  score: number;
+  snippet: string;
+  has_summary: boolean;
+  variant_count: number;
+  interests: string[];
+  reason: string; // e.g. "Por tu interés en Cultura · En País Vasco"
+}
+
+export interface RecommendationsResponse {
+  // empty_profile: no interests chosen; no_clear_results: no grant is close enough.
+  status: 'ok' | 'empty_profile' | 'no_clear_results';
+  national_only: boolean; // the profile has no region: only grants of the State
+  recommendations: Recommendation[];
+}
+
+export function getRecommendations(): Promise<RecommendationsResponse> {
+  return request<RecommendationsResponse>('GET', '/me/recommendations');
+}
+
 // --- Search (search-service, through the gateway) ---
 
 export interface SearchParams {

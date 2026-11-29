@@ -117,3 +117,15 @@ def test_load_upserts_the_grants_then_refreshes_statuses_and_indexes(tmp_path, m
     assert sql == demo_data.UPSERT_SQL and params["bdns_code"] == "935404"
     assert params["first_seen_at"] == ROW["first_seen_at"]  # alerts: not "new" again
     assert steps == ["statuses", "index"]  # the status follows today's date, then Qdrant
+
+
+def test_demo_queries_include_the_search_of_every_interest():
+    from worker.demo_data import DEMO_QUERIES
+
+    from common.interests import INTERESTS
+
+    for interest in INTERESTS.values():  # "Convocatorias para ti" must work with the demo data
+        assert interest.query in DEMO_QUERIES
+        assert all(q in DEMO_QUERIES for q in interest.by_beneficiary.values())
+        assert interest.young is None or interest.young in DEMO_QUERIES
+    assert len(DEMO_QUERIES) == len(set(DEMO_QUERIES))

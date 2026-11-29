@@ -8,7 +8,7 @@
 // real browser: see docs/frontend-review.md, "axe-core in Chrome (task 4.1)".
 import axe from 'axe-core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Alert, AlertMatch, Favorite, GrantDetail, SearchResult } from '../src/api.ts';
+import type { Alert, AlertMatch, Favorite, GrantDetail, RecommendationsResponse, SearchResult } from '../src/api.ts';
 import { navigate } from '../src/router.ts';
 import { clearSession, saveSession } from '../src/session.ts';
 import { aneSession, settle } from './helpers.ts';
@@ -127,8 +127,19 @@ interface Api {
   searchDown?: boolean;
   unclear?: boolean; // no result reaches the minimum score (task 4.2)
   favorites?: Favorite[];
+  recommendations?: RecommendationsResponse;
 }
 let api: Api = {};
+
+const RECOMMENDATIONS: RecommendationsResponse = {
+  status: 'ok',
+  national_only: true,
+  recommendations: RESULTS.slice(0, 2).map((r) => ({
+    ...r,
+    interests: ['educacion'],
+    reason: 'Por tu interés en Educación y becas · De ámbito estatal',
+  })),
+};
 
 function fakeFetch(url: string, init?: RequestInit): Response {
   const method = init?.method ?? 'GET';
@@ -148,7 +159,11 @@ function fakeFetch(url: string, init?: RequestInit): Response {
   if (path === '/alerts' && method === 'GET') return json(200, { alerts: ALERTS });
   if (path.startsWith('/alerts/matches/count')) return json(200, { unseen: MATCHES.length });
   if (path.startsWith('/alerts/matches')) return json(200, { matches: MATCHES });
-  if (path === '/me') return json(200, { ...aneSession().user, profile: {} });
+  if (path === '/me/recommendations') return json(200, api.recommendations ?? RECOMMENDATIONS);
+  if (path === '/me') {
+    const profile = { region: 'País Vasco', beneficiary_type: 'persona_fisica', age_range: '18_25', interests: ['educacion', 'movilidad'], language: 'es' };
+    return json(200, { ...aneSession().user, profile });
+  }
   if (path.startsWith('/assistant/chat')) {
     return ndjson([
       { type: 'start', fragments: [{ number: 1, chunk_index: 0, text: 'Pueden solicitarla los estudiantes de grado y máster.', score: 0.8 }], source_url: 'https://x' },
@@ -299,6 +314,38 @@ describe('accessibility (axe-core)', () => {
     login();
     api = { favorites: [] };
     await open('/mis-ayudas');
+    expect(await violations()).toEqual([]);
+  });
+
+  it('home page logged in, with "Convocatorias para ti" and the State-only note', async () => {
+    login();
+    await open('/');
+    expect(document.querySelectorAll('.for-you .grant-card-reason').length).toBe(2);
+    expect(document.querySelector('.for-you .alert--info')).not.toBeNull();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('home page logged in, with an empty profile and with nothing clear', async () => {
+    login();
+    api = { recommendations: { status: 'empty_profile', national_only: true, recommendations: [] } };
+    await open('/');
+    expect(document.querySelector('.for-you h3')!.textContent).toBe('Cuéntanos qué te interesa');
+    expect(await violations()).toEqual([]);
+
+    api = { recommendations: { status: 'no_clear_results', national_only: false, recommendations: [] } };
+    await open('/');
+    expect(await violations()).toEqual([]);
+  });
+
+  it('Mi perfil, and after saving it', async () => {
+    login();
+    await open('/mi-perfil');
+    expect(document.querySelectorAll('fieldset input[type="checkbox"]').length).toBe(13);
+    expect(await violations()).toEqual([]);
+
+    document.querySelector<HTMLFormElement>('.profile-form')!.requestSubmit();
+    for (let i = 0; i < 3; i++) await settle();
+    expect(document.querySelector('.save-status')!.textContent).toContain('Perfil guardado');
     expect(await violations()).toEqual([]);
   });
 

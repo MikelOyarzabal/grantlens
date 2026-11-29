@@ -9,6 +9,8 @@ import { alertOfferHtml, wireAlertOffer } from './alerts.ts';
 import { FormChecker } from '../forms.ts';
 import { rememberSearch } from './detail.ts';
 import { navigate, type ViewContext } from '../router.ts';
+import { getSession } from '../session.ts';
+import { forYouSection } from './recommendations.ts';
 import { emptyState, errorState, grantCard, loadingState } from '../ui.ts';
 
 export const PAGE_SIZE = 10;
@@ -166,8 +168,10 @@ export function searchView(root: HTMLElement, { query }: ViewContext): Promise<v
   const results = root.querySelector<HTMLElement>('.search-results')!;
   if (params) rememberSearch(searchUrl(params)); // for "Volver a los resultados"
   if (!params) {
-    results.innerHTML = examplesHtml();
-    return;
+    // The home page: the grants of the profile first (with a session), then the examples.
+    results.innerHTML = `${getSession() ? '<div class="for-you-slot"></div>' : ''}${examplesHtml()}`;
+    const slot = results.querySelector<HTMLElement>('.for-you-slot');
+    return slot ? forYouSection(slot) : undefined;
   }
   return runSearch(results, params);
 }

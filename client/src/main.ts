@@ -6,6 +6,7 @@ import { clearSession, getSession, onSessionChange } from './session.ts';
 import { dashboardView } from './views/dashboard.ts';
 import { detailView } from './views/detail.ts';
 import { loginView } from './views/login.ts';
+import { profileView } from './views/profile.ts';
 import { searchView } from './views/search.ts';
 import { emptyState } from './ui.ts';
 
@@ -13,6 +14,7 @@ const routes: Route[] = [
   { path: '/', title: 'Buscar', view: searchView },
   { path: '/grants/:code', title: 'Convocatoria', view: detailView },
   { path: '/mis-ayudas', title: 'Mis ayudas', view: dashboardView, auth: true },
+  { path: '/mi-perfil', title: 'Mi perfil', view: profileView, auth: true },
   { path: '/login', title: 'Entrar', view: loginView('login') },
   { path: '/registro', title: 'Crear cuenta', view: loginView('register') },
 ];

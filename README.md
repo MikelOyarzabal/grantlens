@@ -39,6 +39,8 @@ Individual project for the DASW course (Universidad de Deusto, 2026). It is a wo
 
 ![The assistant answering a question about a grant](docs/screenshots/readme/assistant.png)
 
+**Convocatorias para ti.** Logged-in users fill in "Mi perfil" (interests from a fixed list of 13, region, who applies and age range) and the home page shows the 5 open calls that fit best, each with the reason ("Por tu interés en Cultura · En País Vasco"). Each interest has a search written by hand in the words of an official call; no LLM is involved and the profile never leaves the two services. Without a region, only calls of the State are recommended.
+
 **Mis ayudas.** Save calls, track their status (interesada, solicitando, solicitada, descartada), keep notes and see the deadlines of the next 30 days. **Alerts:** save a search and GrantLens checks the new calls every 15 minutes (daily or weekly per alert); new matches appear in Mis ayudas and as a counter in the header.
 
 ![Mis ayudas with new alert matches, upcoming deadlines and saved grants](docs/screenshots/readme/dashboard.png)
@@ -95,7 +97,7 @@ flowchart LR
   worker -->|HTTPS| bdns
 ```
 
-Arrows go from the caller to the service it calls. Not drawn, to keep the columns tidy: users-service also calls search-service over REST (`POST /internal/match`) to check the alerts. The LLM is optional: Ollama runs in the optional `ollama` container (`--profile ollama`) or on the host, or the services call the Gemini or Claude API.
+Arrows go from the caller to the service it calls. Not drawn, to keep the columns tidy: users-service also calls search-service over REST (`POST /internal/match` to check the alerts, `POST /internal/recommend` for "Convocatorias para ti"). The LLM is optional: Ollama runs in the optional `ollama` container (`--profile ollama`) or on the host, or the services call the Gemini or Claude API.
 
 | Service | Technology | Port | What it does |
 | --- | --- | --- | --- |
@@ -157,7 +159,7 @@ When it is up:
 | <http://localhost:8080> | Web client |
 | <http://localhost:8080/api/docs> | API documentation (Swagger UI) |
 | <http://localhost:8080/graphiql/> | GraphQL explorer (GraphiQL) for `/api/graphql` |
-| <http://localhost:8080/api/health> | Status of every service, and `last_ingest_ok_at` (end of the last successful data load) |
+| <http://localhost:8080/api/health> | Status of every service, and `last_ingest_ok_at` (end of the last successful data load). `status` is `ok`, `error` (a service is down, HTTP 503) or `degraded` (everything works, but the last successful data load is more than 48 h old or there has been none yet; `warnings` says which) |
 
 Wait until all services are `ok`:
 
@@ -292,7 +294,7 @@ Open <http://localhost:5173>. Vite reloads the page on every change and forwards
 
 ## Tests
 
-About 440 automated tests. The Node tests use `fastify.inject()` (no server, no network) and the Python tests use FastAPI's `TestClient`, an in-memory Qdrant and real BDNS responses saved as fixtures. None needs Docker running.
+About 550 automated tests. The Node tests use `fastify.inject()` (no server, no network) and the Python tests use FastAPI's `TestClient`, an in-memory Qdrant and real BDNS responses saved as fixtures. None needs Docker running.
 
 | Part | Framework | Command (from the repository root) |
 | --- | --- | --- |
@@ -336,6 +338,7 @@ The BOE open-data API was considered as a second source (optional task 3.4) but 
 - **Search quality** (details in [docs/search-eval.md](docs/search-eval.md)): short or first-person queries ("quiero montar mi negocio") score lower than descriptive ones; the search does not tell a tenant from a landlord; and some off-topic queries still get results, because they score as high as short real queries. Local calls whose region cannot be worked out have no region and only appear without a region filter.
 - **AI summaries** exist only for calls with an official extract or PDF text (96 % of them). They can be wrong: amounts and dates are checked against the text, and a summary that fails the check is not shown, but the rest of the wording is not. The assistant answers from at most 6 fragments and can miss information that is elsewhere in the text.
 - **Alerts** notify only inside the app (no email), and every 15 minutes at most.
+- **Recommendations** ("Convocatorias para ti") come from 13 fixed interests with hand-written searches, so they are only as good as those searches and the calls loaded: some profiles get fewer than 5, or none ("Ahora no hay convocatorias claras para tu perfil"). A grant has one region, so a State call for several communities (for example Ceuta and Melilla) has none: it appears in searches without a region filter, but is never recommended.
 - **A prototype, not a production service:** no HTTPS (it runs on `localhost`), the JWT is kept in `localStorage`, the rate limit is per IP (with Docker Desktop, in practice per computer), and the Node services' tests use an in-memory fake of PostgreSQL.
 
 ## Troubleshooting

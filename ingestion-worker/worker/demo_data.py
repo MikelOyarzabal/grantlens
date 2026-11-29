@@ -33,6 +33,7 @@ from psycopg.types.json import Jsonb
 from qdrant_client import QdrantClient
 from qdrant_client import models as qm
 
+from common import interests
 from common.embeddings import Embedder
 from common.migrate import run_migrations
 from worker import chunk_embed, runs
@@ -45,7 +46,8 @@ DEFAULT_LIMIT = 400
 PER_QUERY = 10
 FORMAT_VERSION = 1
 
-# The queries of the demo: the home-page examples and the test queries of docs/search-eval.md.
+# The queries of the demo: the home-page examples, the test queries of docs/search-eval.md and,
+# for "Convocatorias para ti", the search of every interest of the profile with its variants.
 DEMO_QUERIES = [
     "Soy estudiante de máster y quiero irme de Erasmus",
     "Quiero montar mi propio negocio",
@@ -58,6 +60,7 @@ DEMO_QUERIES = [
     "ayudas para personas con discapacidad o en situación de dependencia",
     "ayudas para el comedor escolar y los libros de texto de mis hijos",
     "becas para estudiantes universitarios",
+    *interests.all_queries(),
 ]
 
 # Every column of grants that is exported. Not exported: id (generated), text_hash, indexed_at

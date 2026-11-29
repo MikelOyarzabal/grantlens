@@ -36,6 +36,12 @@ repository root. Tick each box in a copy of this file, not here.
 - [ ] Prepare a demo account (for example `demo@grantlens.test`), with two saved grants, one alert
       ("becas para estudiantes universitarios") and its new matches after "Comprobar ahora".
       Keep its password out of the slides and the video.
+- [ ] **Fill in the demo account's profile** in "Mi perfil", or "Convocatorias para ti" on the home
+      page only shows "Cuéntanos qué te interesa": for example a student of 18–25 in País Vasco,
+      "Personas", interests "Educación y becas" and "Estudiar en el extranjero". Open the home page
+      and check that it lists 5 grants with their reasons. With the demo data (Plan B), check it again:
+      the export keeps the best grants of each interest's search across Spain, not per region, so a
+      regional profile may get fewer (choose one that still shows 5).
 
 ## 15 minutes before
 
@@ -87,7 +93,9 @@ Then open "Fragmentos de la convocatoria usados" to show where the answer comes 
    the lock on protected routes) and, if there is time, the same search in GraphiQL (`/graphiql/`).
 2. Search: the comedor query, then filters, then "xqzwv" for the minimum score.
 3. Detail: the AI summary and its label, the official link.
-4. Log in, save, Mis ayudas (status, notes, deadlines), alerts and "Comprobar ahora".
+4. Log in: "Convocatorias para ti" on the home page (the reason of each one; "Editar mi perfil"
+   and change an interest), then save, Mis ayudas (status, notes, deadlines), alerts and
+   "Comprobar ahora".
 5. Assistant: two questions, including the eligibility one.
 6. Quality: tests (`npm test`, `pytest`), the search evaluation and the accessibility audit.
 

@@ -42,3 +42,33 @@ export function isRegion(value: string | null): boolean {
 export function isBeneficiary(value: string | null): value is Beneficiary {
   return value !== null && value in BENEFICIARIES;
 }
+
+// The fixed list of interests of the profile ("Convocatorias para ti"): the same ids as
+// users-service (src/schemas/common.js) and search-service (app/recommend.py), where each one
+// has its search written by hand. The labels are the same as search-service's.
+export const INTERESTS = {
+  educacion: 'Educación y becas',
+  movilidad: 'Estudiar en el extranjero',
+  investigacion: 'Investigación',
+  emprender: 'Emprender',
+  empleo: 'Empleo y formación',
+  innovacion: 'Innovación y digitalización',
+  vivienda: 'Vivienda',
+  familia: 'Familia e infancia',
+  social: 'Acción social',
+  cultura: 'Cultura',
+  deporte: 'Deporte',
+  medio_ambiente: 'Energía y medio ambiente',
+  agricultura: 'Agricultura y medio rural',
+} as const;
+
+export type Interest = keyof typeof INTERESTS;
+
+export const AGE_RANGES = {
+  under_18: 'Menos de 18 años',
+  '18_25': 'De 18 a 25 años',
+  '26_35': 'De 26 a 35 años',
+  '36_50': 'De 36 a 50 años',
+  '51_65': 'De 51 a 65 años',
+  over_65: 'Más de 65 años',
+} as const;
