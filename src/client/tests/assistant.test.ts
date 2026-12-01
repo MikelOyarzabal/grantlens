@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GrantDetail } from '../src/api.ts';
 import { startRouter, type Route } from '../src/router.ts';
 import { clearSession, saveSession } from '../src/session.ts';
+import { DISABLED_MESSAGE, UNAVAILABLE_MESSAGE } from '../src/views/assistant.ts';
 import { detailView } from '../src/views/detail.ts';
 import { aneSession, settle } from './helpers.ts';
 
@@ -14,7 +15,7 @@ function grant(extra: Partial<GrantDetail> = {}): GrantDetail {
     beneficiary_types: ['persona_fisica'], budget_eur: 8000, open_date: null, deadline: '2026-12-31', deadline_text: null,
     status: 'open', source_url: 'https://www.infosubvenciones.es/bdnstrans/GE/es/convocatoria/936969', boe_id: null,
     purpose: null, regulatory_bases: null, regulatory_bases_url: null, application_url: null,
-    extract: 'Primero. Beneficiarios: estudiantes.', text_source: 'extract',
+    extract: 'Primero. Beneficiarios: estudiantes.', text_source: 'extract', assistant_enabled: true,
     ai_summary: null, ai_summary_model: null, ai_summary_at: null, updated_at: '2026-11-20T10:00:00Z', variants: [],
     ...extra,
   }; // prettier-ignore
@@ -184,7 +185,7 @@ describe('assistant panel', () => {
     await open();
     await ask('¿Cuánto dinero recibe?');
     const answer = root.querySelector('.assistant-answer')!;
-    expect(answer.textContent).toContain('No se ha podido responder');
+    expect(answer.textContent).toBe(UNAVAILABLE_MESSAGE);
     expect(answer.classList.contains('assistant-answer--error')).toBe(true);
     expect(answer.getAttribute('aria-busy')).toBe('false');
 
@@ -194,5 +195,31 @@ describe('assistant panel', () => {
     expect(root.querySelector('.assistant-answer')!.textContent).toBe(
       'Has hecho muchas preguntas seguidas. Espera un minuto y vuelve a probar.',
     );
+  });
+
+  it.each([
+    ['logged in', true],
+    ['logged out', false],
+  ])('without an LLM on the server, says so before any question (%s)', async (_, logged) => {
+    if (logged) saveSession(aneSession());
+    const calls = stubApi(grant({ assistant_enabled: false }), () => new Response('{}'));
+    await open();
+    const section = root.querySelector('.assistant')!;
+    expect(section.querySelector('h2')!.textContent).toBe('¿Cumplo los requisitos?');
+    expect(section.querySelector('.assistant-disabled')!.textContent).toBe(DISABLED_MESSAGE);
+    expect(section.querySelector('form, a')).toBeNull(); // nothing to type, no "Entra para preguntar"
+    expect(calls.some((c) => c.path.startsWith('/assistant'))).toBe(false);
+    expect(root.querySelector('.ai-summary, .detail-main')).not.toBeNull(); // the rest of the page is there
+  });
+
+  it('says the assistant is turned off if the server answers ASSISTANT_DISABLED', async () => {
+    // The page was loaded before the server was reconfigured with LLM_PROVIDER=none
+    saveSession(aneSession());
+    stubApi(grant(), () =>
+      new Response(JSON.stringify({ error: { code: 'ASSISTANT_DISABLED', message: 'off' } }), { status: 503 }),
+    );
+    await open();
+    await ask('¿Cuánto dinero recibe?');
+    expect(root.querySelector('.assistant-answer')!.textContent).toBe(DISABLED_MESSAGE);
   });
 });

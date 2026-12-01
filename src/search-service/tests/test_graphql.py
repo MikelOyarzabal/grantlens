@@ -38,7 +38,7 @@ query ($code: String!) {
   grant(bdnsCode: $code) {
     bdnsCode title issuingBody region beneficiaryTypes budgetEur openDate deadline deadlineText status
     sourceUrl boeId purpose regulatoryBases regulatoryBasesUrl applicationUrl extract textSource
-    aiSummary aiSummaryModel aiSummaryAt updatedAt variants { bdnsCode title deadline status }
+    aiSummary aiSummaryModel aiSummaryAt updatedAt assistantEnabled variants { bdnsCode title deadline status }
   }
 }"""
 
@@ -161,3 +161,13 @@ def test_region_names_in_graphql():
     assert _enum_name("País Vasco") == "PAIS_VASCO"
     assert _enum_name("Castilla-La Mancha") == "CASTILLA_LA_MANCHA"
     assert _enum_name("España") == "ESPANA"
+
+
+@pytest.mark.parametrize("content_type", ["application/json", "application/json; charset=utf-8"])
+def test_a_body_that_is_not_utf8_is_a_validation_error(http, content_type):
+    # "música" in Latin-1 (0xFA), as a Windows shell may send it: 400, not 500
+    body = '{"query": "{ searchGrants(q: \\"m\xfasica\\") { minScore } }"}'.encode("latin-1")
+    res = http.post("/graphql", content=body, headers={"content-type": content_type})
+    assert res.status_code == 400
+    assert res.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert "UTF-8" in res.json()["error"]["message"]

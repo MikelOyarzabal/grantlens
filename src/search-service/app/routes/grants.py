@@ -6,7 +6,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from qdrant_client import QdrantClient
 
-from app import db, rewrite, search
+from app import assistant, db, rewrite, search
 from app.models import ErrorResponse, GrantDetail, SearchResponse, SearchResult
 from common.embeddings import Embedder
 from common.models import BeneficiaryType, Region
@@ -176,4 +176,4 @@ def load_detail(conn: psycopg.Connection, bdns_code: str) -> GrantDetail | None:
     grant = db.load_grant_detail(conn, bdns_code)
     if grant is None:
         return None
-    return GrantDetail(**grant, variants=db.load_variants(conn, bdns_code))
+    return GrantDetail(**grant, assistant_enabled=assistant.llm_enabled(), variants=db.load_variants(conn, bdns_code))

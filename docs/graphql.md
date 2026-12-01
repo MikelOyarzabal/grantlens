@@ -59,7 +59,10 @@ names are the REST ones in camelCase (`bdns_code` → `bdnsCode`).
 
 **Errors** follow GraphQL: an `errors` list, with `extensions.code = "VALIDATION_ERROR"` for invalid
 arguments (`q` of 2–500 characters, `limit` 1–50, `bdnsCode` digits only). An unknown grant is `null`,
-not an error. An unknown enum value is refused by the schema itself.
+not an error. An unknown enum value is refused by the schema itself. A body that is not UTF-8 (for
+example Latin-1 from a Windows shell) answers HTTP 400 with the common REST error format,
+`{"error": {"code": "VALIDATION_ERROR", ...}}` (since 1 Dec 2026; before, a 500). `grant` also has
+`assistantEnabled`: whether the server has an LLM for the assistant (`false` with `LLM_PROVIDER=none`).
 
 **Protections:** at most 50 results per search, as in REST; the detail of a grant is only reachable
 through `grant(...)`, never 50 at once from a search; queries at most 6 levels deep (the schema has no

@@ -125,6 +125,13 @@ async def validation_error(request: Request, exc: RequestValidationError) -> JSO
     return error_response(422, "VALIDATION_ERROR", message)
 
 
+@app.exception_handler(UnicodeDecodeError)
+async def not_utf8(request: Request, exc: UnicodeDecodeError) -> JSONResponse:
+    # A JSON body that is not UTF-8 (e.g. Latin-1 from a Windows shell): Strawberry's GraphQL view
+    # decodes it without catching the error. A client error, not a 500.
+    return error_response(400, "VALIDATION_ERROR", "The request body must be UTF-8 encoded JSON")
+
+
 @app.exception_handler(HTTPException)
 async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
     code = getattr(exc, "code", None) or HTTPStatus(exc.status_code).name  # 404 -> NOT_FOUND

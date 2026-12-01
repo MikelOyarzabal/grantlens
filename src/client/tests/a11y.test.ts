@@ -44,6 +44,7 @@ function grant(extra: Partial<GrantDetail> = {}): GrantDetail {
     application_url: 'https://sede.example.org/solicitud',
     extract: 'Primer apartado.\n'.repeat(120), // long: folded in <details>
     text_source: 'extract',
+    assistant_enabled: true,
     ai_summary: SUMMARY,
     ai_summary_model: 'ollama:qwen3:8b',
     ai_summary_at: '2026-11-22T18:00:00Z',
@@ -271,6 +272,15 @@ describe('accessibility (axe-core)', () => {
     for (let i = 0; i < 6; i++) await settle();
     expect(document.querySelector('.assistant-answer')!.textContent).toContain('[1]');
     document.querySelectorAll('details').forEach((d) => (d.open = true));
+    expect(await violations()).toEqual([]);
+  });
+
+  it('grant detail logged in, on a server without an LLM (LLM_PROVIDER=none)', async () => {
+    login();
+    api = { grant: grant({ assistant_enabled: false }) };
+    await open('/grants/942109');
+    expect(document.querySelector('.assistant-disabled')).not.toBeNull();
+    expect(document.body.textContent).toContain('Resumen generado por IA');
     expect(await violations()).toEqual([]);
   });
 

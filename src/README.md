@@ -21,6 +21,7 @@ All the commands in this file are run from this `src/` folder.
 | How to open the client | <http://localhost:8080> once it is up ([Quick start](#quick-start-windows-powershell)) |
 | How to try the APIs | REST in <http://localhost:8080/api/docs>, GraphQL in <http://localhost:8080/graphiql/>: [Trying the APIs](#trying-the-apis) |
 | Environment variables | [Environment variables](#environment-variables) and [`.env.example`](.env.example) |
+| No GPU, no Ollama? | [Without a GPU (Sin GPU)](#without-a-gpu-sin-gpu): `LLM_PROVIDER=none` with the demo data |
 
 ## Contents
 
@@ -33,6 +34,7 @@ All the commands in this file are run from this `src/` folder.
 - [Trying the APIs](#trying-the-apis)
 - [Environment variables](#environment-variables)
 - [AI summaries and the assistant (LLM)](#ai-summaries-and-the-assistant-llm)
+  - [Without a GPU (Sin GPU)](#without-a-gpu-sin-gpu)
 - [Dependencies per service](#dependencies-per-service)
 - [Running without Docker](#running-without-docker)
 - [Client development with hot reload](#client-development-with-hot-reload)
@@ -286,9 +288,42 @@ The ingestion worker writes a short summary of each grant once and stores it in 
 | `ollama` | An NVIDIA GPU with Docker **or** Ollama installed on the host | Local model (`qwen3:8b` by default), free, nothing leaves the machine |
 | `gemini` | `GEMINI_API_KEY` | Google Gemini API (`gemini-3.5-flash-lite` by default) |
 | `anthropic` | `ANTHROPIC_API_KEY` | Claude API (`claude-haiku-5-5` by default) |
-| `none` | Nothing | No summaries and no assistant; everything else works the same |
+| `none` | Nothing | No new summaries (the stored ones are still shown) and no assistant, which says so in its panel; everything else works the same. See [Without a GPU](#without-a-gpu-sin-gpu) |
 
 `LLM_MODEL` overrides the default model. If the LLM cannot be reached, the ingestion still finishes and the summaries are written in a later run. The user's personal data is never sent to the LLM; the assistant sends only the question and fragments of the official text.
+
+### Without a GPU (Sin GPU)
+
+Ollama needs an NVIDIA GPU to be fast. Without one there are two simple options; **the first is the recommended one to try the app**:
+
+| | **A. `none` + demo data (recommended)** | B. `gemini` with your own key |
+| --- | --- | --- |
+| Needs | Nothing: no GPU, no account, no key | A free Gemini API key from Google AI Studio |
+| AI summaries | The ones already in the demo data are shown (321 of 400 grants); no new ones are written | Shown, and the nightly loads write new ones with Gemini |
+| Assistant "¿Cumplo los requisitos?" | Not available: the panel says so clearly ("El asistente no está activado en esta instalación…"), no error | Works |
+| Everything else (search, filters, detail, login, saved grants, alerts, recommendations, REST, GraphQL) | Works the same | Works the same |
+
+**A. `none` with the demo data.** In `.env` set `LLM_PROVIDER=none`, then start and load the demo data (about 3 minutes):
+
+```powershell
+docker compose up -d --build
+```
+```powershell
+docker compose exec ingestion-worker python -m worker.demo_data --load
+```
+
+Do not start the `ollama` profile. `/api/health` says `degraded` until a real BDNS load finishes (the worker starts one on its own in the background): everything works meanwhile.
+
+**B. Gemini with your own key.** Create a key at <https://aistudio.google.com/apikey> (Google account; the free tier has rate limits), and put it **only in `src/.env`**:
+
+```
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=your-key
+```
+
+Then `docker compose up -d` recreates the services with it (the default model is `gemini-3.5-flash-lite`; `LLM_MODEL` changes it). To avoid spending the free quota on summaries, set `SUMMARY_LIMIT_PER_RUN=0`: the assistant still works. Note that the assistant then sends the user's question and fragments of the official text to Google; the user's profile and account data are never sent.
+
+**No API key ever goes in the repository.** Keys live only in `src/.env`, which is in `.gitignore`; `.env.example` has the variables empty. Check before a commit that `git status` does not list `.env`.
 
 ### Ollama in Docker (NVIDIA GPU)
 
@@ -494,7 +529,8 @@ The BOE open-data API was considered as a second source (optional task 3.4) but 
 | `last_ingest_ok_at` is old or `null` | The worker starts a catch-up load on its own within 15 minutes, or within an hour if the last load failed (for example, the BDNS was down). To start one now: `docker compose exec ingestion-worker python -m worker.main --once`. While the computer sleeps, Docker's virtual machine sleeps too and the 3:00 load waits. |
 | Port 8080 is in use | Set `GATEWAY_PORT` in `.env` to another port. |
 | The gateway or users-service exits at start | `JWT_SECRET` is missing in `.env`. |
-| No AI summaries, or the assistant says it cannot answer | Check `LLM_PROVIDER` in `.env`. With `ollama`: is the profile running (`docker compose --profile ollama up -d`)? Is the model there (`docker compose exec ollama ollama list`)? |
+| The assistant says "no está activado en esta instalación" | `LLM_PROVIDER` is `none` (or `gemini`/`anthropic` without its key). That is expected without an LLM: see [Without a GPU](#without-a-gpu-sin-gpu). |
+| No AI summaries, or the assistant says "no está disponible ahora mismo" | The LLM is configured but does not answer. Check `LLM_PROVIDER` in `.env`. With `ollama`: is the profile running (`docker compose --profile ollama up -d`)? Is the model there (`docker compose exec ollama ollama list`)? |
 | The first question to the assistant takes 10 to 20 s | The model was not loaded yet: `docker compose restart search-service` loads it, and `OLLAMA_KEEP_ALIVE` keeps it loaded. |
 | `ollama ps` shows part of the model on the CPU | Another program is using the GPU memory, or the model is not `qwen3:8b` with an 8K context. Close it and restart the `ollama` service. |
 | Docker uses a lot of disk | The build cache grows with every `--build`: `docker builder prune` frees it without touching the data. |

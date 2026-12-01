@@ -21,16 +21,19 @@ log = logging.getLogger("search-service")
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
 UNAVAILABLE = "The assistant is not available right now, try again later"
+DISABLED = "The assistant is turned off on this server: no LLM is configured (LLM_PROVIDER=none)"
 
 
 def _llm() -> LLMProvider:
+    """The configured LLM. Without one, ASSISTANT_DISABLED: it will not work until the server is
+    configured, so the client says so instead of "try again later" (ASSISTANT_UNAVAILABLE)."""
     try:
         provider = assistant.get_llm()
     except LLMConfigError as exc:
         log.warning("Assistant: %s", exc)
         provider = None
     if provider is None:
-        raise ApiError(503, "ASSISTANT_UNAVAILABLE", UNAVAILABLE)
+        raise ApiError(503, "ASSISTANT_DISABLED", DISABLED)
     return provider
 
 
@@ -51,7 +54,10 @@ def _llm() -> LLMProvider:
         404: {"model": ErrorResponse, "description": "No grant with that BDNS code"},
         409: {"model": ErrorResponse, "description": "The grant has no official text to answer from (NO_TEXT)"},
         422: {"model": ErrorResponse, "description": "Invalid body"},
-        503: {"model": ErrorResponse, "description": "No LLM configured or reachable (ASSISTANT_UNAVAILABLE)"},
+        503: {
+            "model": ErrorResponse,
+            "description": "No LLM configured (ASSISTANT_DISABLED) or the LLM does not answer (ASSISTANT_UNAVAILABLE)",
+        },
     },
 )
 def chat(  # sync on purpose, like the search

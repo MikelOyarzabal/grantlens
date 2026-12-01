@@ -152,6 +152,12 @@ class GrantDetail(BaseModel):
     ai_summary_model: str | None
     ai_summary_at: datetime | None
     updated_at: datetime = Field(description="Last time the ingestion updated this grant")
+    assistant_enabled: bool = Field(
+        description=(
+            "Whether this server has an LLM for the assistant (LLM_PROVIDER is not 'none'). The assistant "
+            "also needs text_source 'extract' or 'pdf'"
+        )
+    )
     variants: list[GrantVariant] = Field(
         default=[], description="The other grants of the same call (not cancelled); empty for most grants"
     )

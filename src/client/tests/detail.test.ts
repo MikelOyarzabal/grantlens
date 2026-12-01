@@ -35,6 +35,7 @@ function grant(extra: Partial<GrantDetail> = {}): GrantDetail {
     application_url: 'https://sede.example.org/solicitud',
     extract: 'Primer apartado.\nSegundo apartado.',
     text_source: 'extract',
+    assistant_enabled: true,
     ai_summary: null,
     ai_summary_model: null,
     ai_summary_at: null,

@@ -9,7 +9,7 @@ from app.main import app
 from fastapi.testclient import TestClient
 
 from common.llm.prompts import ANSWER_SYSTEM, NOT_SPECIFIED, answer_user_message
-from common.llm.provider import Completion, LLMProvider, LLMUnavailable
+from common.llm.provider import Completion, LLMConfigError, LLMProvider, LLMUnavailable
 from tests.test_search import FakeEmbedder, qdrant  # noqa: F401  (qdrant is a fixture)
 
 GRANTS = {
@@ -112,12 +112,23 @@ def test_only_grants_with_an_official_text(client):
     assert missing.status_code == 404 and missing.json()["error"]["code"] == "NOT_FOUND"
 
 
-def test_without_an_llm_the_assistant_is_unavailable(client, monkeypatch):
+def test_without_an_llm_the_assistant_is_disabled(client, monkeypatch):
+    # LLM_PROVIDER=none: a code of its own, so the client does not say "try again later"
     http, _ = client
     monkeypatch.setattr(assistant, "get_llm", lambda: None)
     res = ask(http)
     assert res.status_code == 503
-    assert res.json()["error"]["code"] == "ASSISTANT_UNAVAILABLE"
+    assert res.json()["error"]["code"] == "ASSISTANT_DISABLED"
+
+
+def test_an_llm_without_its_api_key_counts_as_disabled(client, monkeypatch):
+    # LLM_PROVIDER=gemini without GEMINI_API_KEY: the same as none, not a 500
+    http, _ = client
+    monkeypatch.setattr(assistant, "get_llm", lambda: (_ for _ in ()).throw(LLMConfigError("needs GEMINI_API_KEY")))
+    assert assistant.llm_enabled() is False
+    res = ask(http)
+    assert res.status_code == 503
+    assert res.json()["error"]["code"] == "ASSISTANT_DISABLED"
 
 
 @pytest.mark.parametrize(

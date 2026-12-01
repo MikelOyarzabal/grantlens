@@ -12,6 +12,15 @@ import { getSession } from '../session.ts';
 
 export const DISCLAIMER = 'Orientación, no asesoramiento legal.';
 
+// The server has no LLM (LLM_PROVIDER=none, e.g. a computer without a GPU): said before anyone
+// types a question, and also if the server is reconfigured while the page is open.
+export const DISABLED_MESSAGE =
+  'El asistente no está activado en esta instalación de GrantLens, porque no tiene un modelo de lenguaje configurado. ' +
+  'El resto de la convocatoria, incluido el resumen si lo tiene, se ve igual.';
+// The server has an LLM, but it does not answer now (e.g. Ollama stopped or still loading).
+export const UNAVAILABLE_MESSAGE =
+  'El asistente no está disponible ahora mismo: el modelo de lenguaje no responde. Inténtalo de nuevo en unos minutos.';
+
 export function assistantAvailable(grant: GrantDetail): boolean {
   return grant.text_source === 'extract' || grant.text_source === 'pdf';
 }
@@ -19,6 +28,12 @@ export function assistantAvailable(grant: GrantDetail): boolean {
 export function assistantHtml(grant: GrantDetail): string {
   const intro =
     '<p class="section-intro">Pregunta sobre esta convocatoria. La respuesta sale solo de su texto oficial y es orientativa: no decide si cumples los requisitos.</p>';
+  if (grant.assistant_enabled === false) {
+    return `<section class="assistant" aria-labelledby="assistant-title">
+        <h2 id="assistant-title">¿Cumplo los requisitos?</h2>
+        <p class="alert alert--info assistant-disabled">${DISABLED_MESSAGE}</p>
+      </section>`;
+  }
   if (!getSession()) {
     const next = encodeURIComponent(`/grants/${grant.bdns_code}`);
     return `<section class="assistant" aria-labelledby="assistant-title">
@@ -115,12 +130,17 @@ export function wireAssistant(section: HTMLElement, grant: GrantDetail): void {
       });
       finish();
     } catch (err) {
+      const code = err instanceof ApiError ? err.code : '';
       const message =
-        err instanceof ApiError && err.code === 'NO_TEXT'
+        code === 'NO_TEXT'
           ? 'Esta convocatoria no tiene texto oficial con el que responder.'
-          : err instanceof ApiError && err.code === 'RATE_LIMITED'
+          : code === 'RATE_LIMITED'
             ? 'Has hecho muchas preguntas seguidas. Espera un minuto y vuelve a probar.'
-            : `No se ha podido responder. ${errorMessage(err)}`;
+            : code === 'ASSISTANT_DISABLED'
+              ? DISABLED_MESSAGE
+              : code === 'ASSISTANT_UNAVAILABLE'
+                ? UNAVAILABLE_MESSAGE
+                : `No se ha podido responder. ${errorMessage(err)}`;
       finish(message);
     }
   });

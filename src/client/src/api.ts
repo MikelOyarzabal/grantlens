@@ -215,6 +215,8 @@ export interface GrantDetail {
   ai_summary_model: string | null;
   ai_summary_at: string | null;
   updated_at: string;
+  // Whether the server has an LLM for the assistant (false with LLM_PROVIDER=none)
+  assistant_enabled: boolean;
   variants: GrantVariant[];
 }
 

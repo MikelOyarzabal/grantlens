@@ -3,7 +3,7 @@
 from datetime import UTC, date, datetime
 
 import pytest
-from app import db
+from app import assistant, db
 from app.main import app
 from fastapi.testclient import TestClient
 
@@ -55,7 +55,14 @@ def test_detail_returns_every_field(client):
     assert body["title"] == GRANT["title"]
     assert body["deadline"] == "2026-11-30"
     assert body["ai_summary"] is None
-    assert set(body) == set(GRANT) | {"variants"}
+    assert set(body) == set(GRANT) | {"variants", "assistant_enabled"}
+
+
+@pytest.mark.parametrize(("llm", "enabled"), [(None, False), (object(), True)])
+def test_detail_says_whether_the_assistant_is_enabled(client, monkeypatch, llm, enabled):
+    # LLM_PROVIDER=none: the client shows "not available" before anyone types a question
+    monkeypatch.setattr(assistant, "get_llm", lambda: llm)
+    assert client.get("/grants/939853").json()["assistant_enabled"] is enabled
 
 
 def test_detail_lists_the_other_grants_of_the_same_call(client):

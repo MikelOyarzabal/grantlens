@@ -112,6 +112,7 @@ class Grant:
     ai_summary_model: str | None
     ai_summary_at: datetime | None
     updated_at: datetime
+    assistant_enabled: bool = strawberry.field(description="Whether this server has an LLM for the assistant")
     variants: list[GrantVariant]
 
 

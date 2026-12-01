@@ -16,7 +16,7 @@ from qdrant_client import QdrantClient
 from qdrant_client import models as qm
 
 from app.search import COLLECTION
-from common.llm.provider import LLMProvider, provider_from_env
+from common.llm.provider import LLMConfigError, LLMProvider, provider_from_env
 
 # ~4,800 characters of the grant: enough context, and still a short prompt for an 8B model with an
 # 8K context. With 4, a grant's age limit was left out (940115, see docs/assistant-eval.md).
@@ -64,3 +64,12 @@ def retrieve(qdrant: QdrantClient, vector: list[float], bdns_code: str, limit: i
 def get_llm() -> LLMProvider | None:
     """FastAPI dependency: the LLM of LLM_PROVIDER (None if not set). Replaced in tests."""
     return provider_from_env()
+
+
+def llm_enabled() -> bool:
+    """Whether an LLM is configured (LLM_PROVIDER is not "none" and has its API key, if it needs
+    one). It does not call the LLM: a configured one can still be down (ASSISTANT_UNAVAILABLE)."""
+    try:
+        return get_llm() is not None
+    except LLMConfigError:
+        return False
