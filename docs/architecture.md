@@ -1,5 +1,7 @@
 # GrantLens architecture
 
+> Since 1 Dec 2026 all the code is under `src/`: file paths in this document are relative to `src/`, and the commands are run from `src/`.
+
 The overall design (services, databases, rules) is in [PLAN.md](../PLAN.md), sections 2–6.
 This document records technical findings that the plan could not know in advance.
 

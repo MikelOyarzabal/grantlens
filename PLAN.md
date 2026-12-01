@@ -86,36 +86,37 @@
 
 ## 4. Estructura del repositorio
 
+**Reestructurado el 1 dic** para la entrega final: todo el código en `src/` (autocontenido: `cd src` y `docker compose up`), la presentación en `presentation/` y la documentación en `docs/`. Las filas de Progreso anteriores al 1 dic usan las rutas de entonces (sin `src/`).
+
 ```
 grantlens/
+├── README.md                   ← corto: enlaza a src/README.md, presentation/ y docs/
 ├── PLAN.md                     ← este archivo
-├── README.md
-├── docker-compose.yml
-├── .env.example
-├── gateway/                    ← Node.js (Fastify)
-│   ├── src/{index.ts|js, auth.js, routes.js}
-│   ├── (OpenAPI generado por @fastify/swagger; agrega las specs de cada servicio)
-│   └── package.json
-├── users-service/              ← Node.js (Fastify)
-│   ├── src/{index.js, db.js, routes/, schemas/}   ← schemas/ = JSON Schema de cada ruta
-│   ├── migrations/001_init.sql
-│   └── tests/
-├── search-service/             ← Python / FastAPI
-│   ├── app/{main.py, routes/, models.py, db.py, search.py}
-│   ├── app/llm/{provider.py, gemini.py, anthropic.py, prompts.py}
-│   └── tests/
-├── ingestion-worker/           ← Python
-│   ├── worker/{main.py, bdns.py, boe.py, normalize.py, chunk_embed.py}
-│   └── tests/
-├── common/                     ← paquete Python compartido (modelos, embeddings, conexión DB)
-├── grants-db/migrations/001_init.sql
-├── client/                     ← SPA
-│   ├── index.html
-│   ├── src/{main.ts, router.ts, api.ts, views/{search.ts, detail.ts, dashboard.ts, login.ts}}
-│   └── vite.config.ts
-└── docs/
-    ├── architecture.md
-    └── search-eval.md          ← consultas de prueba y resultados
+├── CLAUDE.md, .claude/        ← solo en local (en .gitignore desde el 1 dic): configuración de Claude Code
+├── presentation/               ← presentación final (.pptx o .pdf)
+├── docs/                       ← architecture, search-eval, assistant-eval, frontend-review, graphql,
+│                                 demo-checklist, final-figures, screenshots/
+└── src/
+    ├── README.md               ← cómo instalar, arrancar y probar (con Docker y sin Docker)
+    ├── docker-compose.yml, .env.example, .dockerignore, ruff.toml
+    ├── gateway/                ← Node.js (Fastify); su imagen compila y sirve client/
+    │   ├── src/{index.js, app.js, auth.js, routes.js, openapi.js, spa.js, ...}
+    │   └── tests/
+    ├── users-service/          ← Node.js (Fastify)
+    │   ├── src/{index.js, db.js, routes/, schemas/, alerts-job.js}
+    │   ├── migrations/
+    │   └── tests/
+    ├── search-service/         ← Python / FastAPI
+    │   ├── app/{main.py, routes/, models.py, db.py, search.py, graphql_api.py, recommend.py, ...}
+    │   ├── scripts/{search_eval.py, compare_graphql.py}
+    │   └── tests/
+    ├── ingestion-worker/       ← Python
+    │   ├── worker/{main.py, bdns.py, normalize.py, regions.py, pdf_text.py, chunk_embed.py, summaries.py, demo_data.py, ...}
+    │   └── tests/
+    ├── common/                 ← paquete Python compartido (modelos, embeddings, migraciones, intereses, llm/)
+    ├── grants-db/migrations/
+    ├── client/                 ← SPA (Vite + TypeScript)
+    └── demo/grants.json.gz     ← datos de demo (tarea 4.4)
 ```
 
 ---
@@ -593,6 +594,7 @@ INGEST_UPDATE_DAYS=14          # en las cargas nocturnas: últimos N días (reco
 
 | Fecha | Fase | Qué se ha hecho | Notas |
 | --- | --- | --- | --- |
+| 2026-12-01 | 4 | **Entrega final, parte A: reestructuración.** Todo el código pasa a `src/` con `git mv` (gateway, users-service, search-service, ingestion-worker, common, grants-db, client, demo, `docker-compose.yml`, `.env.example`, `.dockerignore`, `ruff.toml`); en la raíz quedan `README.md` (nuevo, corto), `PLAN.md`, `docs/` y `presentation/` (vacía, con `.gitkeep`). `.claude/` y `CLAUDE.md` salen del repositorio (`git rm --cached`, a `.gitignore`) pero siguen en local; borrados dos `.gitkeep` que sobraban (`search-service/app/llm/`, vacía, y `users-service/src/schemas/`); las 11 capturas de `docs/screenshots/visual-base/` se enlazan desde `docs/frontend-review.md` (antes y después). Sin cambios de código salvo uno: el gateway resuelve `CLIENT_DIR` a ruta absoluta (`@fastify/static` no acepta una relativa), para poder servir el cliente fuera de Docker (+1 Vitest). `src/README.md` (el README anterior): tabla «In short» con lo que pide la entrega, «Trying the APIs» (REST y GraphQL con ejemplos), «Environment variables» (tabla), «Dependencies per service» y «Running without Docker». Ajustados `.gitignore`, `.claude/launch.json`, comentarios de los Dockerfiles y del compose, y las notas de `docs/` (rutas relativas a `src/`). `docs/final-figures.md` con las cifras para la presentación | **Datos intactos:** `docker compose down` (sin `-v`) antes de mover, los mismos 5 volúmenes `grantlens_*` después (el compose fija `name: grantlens`) y, al arrancar desde `src/`, las 2.286 convocatorias y los 1.987 resúmenes siguen ahí (2.371 y 2.008 al acabar, por la carga de recuperación que lanzó el worker). `/api/health` `ok`, SPA, `/api/docs` y `/graphiql/` en 200. **Tests:** 555 (cliente 142, gateway 49, users-service 79, search-service 130, worker 155), `tsc`, `ruff check` y `ruff format --check` limpios. **Sin Docker, probado en Windows:** PostgreSQL y Qdrant temporales (borrados al acabar), search-service con uvicorn, worker cargando los datos de demo (400 convocatorias, 3.687 fragmentos), users-service y gateway con `npm start` en `:8081`: búsqueda, registro, `/me`, GraphQL, SPA y GraphiQL bien. **Incidencias:** (1) el contenedor `ollama` antiguo apuntaba a la red borrada por el `down` (se lanzó sin el perfil); se quitó solo el contenedor, no su volumen; (2) tras el `git mv`, los `.exe` de los `.venv` (`pip.exe`) apuntan a la ruta antigua: `python -m pip` sí funciona (en el README); (3) un `git stash` mío chocó con los renombrados del índice; resuelto sin perder nada, y `git add -A` vuelve a registrar `spa.js` como renombrado. Comprobado después de quitar `.claude/` del repositorio: la regla de `settings.json` sigue bloqueando `git add` y la vista previa `client` de `launch.json` arranca. **Visto de paso, para la parte B:** un cuerpo que no es UTF-8 válido en `/api/graphql` da 500 en vez de 400 |
 | 2026-11-29 | 4 | **Recomendaciones por perfil, parte 2 (cliente)** y tres arreglos previos. **Región:** `regions.state_region`: una estatal que nombra comunidades concretas toma esa comunidad, o `NULL` si son varias (`--from-db`: **cambian 2**, 936166 y 935165, de `España` a `NULL`, reindexadas). **Agrupación:** migración `010_variant_key_extracto.sql` (quita «Extracto (de la/del/de…)» del título normalizado): de 12 a **13 grupos** (34 → 36 convocatorias), **1 grupo nuevo**, 944168 + 944395. **`/api/health`:** `degraded` (200, con `warnings`) si la última carga correcta tiene más de 48 h o no hay ninguna. **Cliente:** página **Mi perfil** (`src/views/profile.ts`, ruta `/mi-perfil` con sesión y enlace en el menú): 13 intereses como casillas en un `<fieldset>` con `<legend>`, comunidad, tipo de solicitante y edad; solo guarda al pulsar «Guardar perfil» (`PATCH /api/me`) y lo anuncia en un `role="status"`. **Convocatorias para ti** en la portada (`src/views/recommendations.ts`), con sesión y sin búsqueda, antes de los ejemplos: 5 tarjetas con el motivo («Por tu interés en…»), perfil vacío («Cuéntanos qué te interesa» → Completar mi perfil), sin resultados claros, nota de «solo estatales» sin comunidad, y error con Reintentar. Catálogo de intereses movido a `common/interests.py`, y sus búsquedas (con variantes) añadidas a `DEMO_QUERIES`. Lista de la demo: rellenar el perfil de la cuenta de demo. +1 test de región y +1 de `DEMO_QUERIES` en el worker (155), +9 en search-service (130, la regla de «Extracto»), +3 Vitest en el gateway (48), +15 Vitest en el cliente (142: 12 de perfil y portada, 3 de axe) | **Criterio de la agrupación:** `search_eval.py` antes y después de la migración, **salida idéntica** (`diff` vacío): ninguna de las 10 consultas cambia. **944661 sigue aparte:** es otro registro de la misma serie («Advertidos errores en Extracto de la Orden…»), con su propio extracto, y la regla de «mismo texto» no lo une; en la lista de cultura salen 944661 y 944168 («y 1 más»). **En el navegador**, por el gateway, con una cuenta de prueba borrada al acabar: solo con el teclado, portada → «Completar mi perfil» → marcar intereses con Espacio y elegir los desplegables con las flechas → Intro en «Guardar perfil» (el foco se queda en el botón y se anuncia «Perfil guardado…») → enlace a la portada → 5 recomendaciones con su motivo (936166 ya no sale; entra 938418, de Euskadi). 375 y 320 px sin desbordamiento ni solapes en la cabecera con el enlace nuevo. Contraste: motivo 14,6:1, nota 12,5:1, enlaces 5,9:1 y 6,3:1. axe sin violaciones en jsdom (portada con recomendaciones, perfil vacío, sin resultados claros, Mi perfil antes y después de guardar). **Sin comprobar en Chrome con axe** (solo el cálculo de contraste a mano). **Aviso:** `modern-web-guidance` dice que su skill está desactualizada |
 | 2026-11-29 | 4 | **Recomendaciones por perfil, parte 1 (backend)** (opcional 2 de la sección 9). **search-service:** `app/recommend.py` con la lista fija de 13 intereses y su búsqueda escrita a mano (variantes por tipo de solicitante y para jóvenes), y `POST /internal/recommend`: una búsqueda por interés con los filtros del perfil, mínimo 0,55 (`RECOMMEND_MIN_SCORE`), uno de cada interés por turnos sin repetir ni dar dos de la misma convocatoria, y `reason` en español ("Por tu interés en Cultura · De ámbito estatal"). **users-service:** `GET /me/recommendations` (`status` `ok` / `empty_profile` / `no_clear_results`, `national_only`; 503 si search-service no responde; solo manda intereses, región, tipo y edad), e `interests` del perfil pasa a la lista fija. El gateway ya la publicaba con `/api/me` (sale en `/api/docs` con candado). **Títulos:** `normalize.clean_title` deja el título en una línea con espacios simples (935394); `--from-db` aplicado: de 179 títulos con saltos o espacios dobles a 0, reindexados en la carga siguiente. **Arreglado de paso:** las cargas fallaban desde el 24 nov por un PDF con caracteres NUL (`PostgreSQL text fields cannot contain NUL`); `fill_pdf_texts` los quita antes de guardar (también los de la caché). +1 test de título y +1 de NUL en el worker (153), +15 en search-service (121), +9 Vitest en users-service (79) | **Top 5 real** por el gateway, tras la carga de hoy (`ok`, 656 actualizadas, 411 reindexadas, 49 resúmenes), con un usuario de prueba borrado al acabar; 0,1–0,3 s por petición. Estudiante País Vasco: 4 estatales (Luisa de Medrano, becas IGN, premios FP de Ceuta y Melilla, eTwinning) y 1 vasca (monitor de tiempo libre). Autónomo C. Valenciana: lanzadera Petreremprende, EPA (para entidades), ayudas al emprendimiento, SEPE estatal y Ayudas al Impulso Empresarial. Asociación sin región: 5 estatales (patrimonio 2% cultural dos veces, promoción de la lectura ×2, arqueología). **Decisión:** sin región, solo estatales (con región `NULL` salían municipales de Murcia o Galicia). **Hallazgos:** 944168 y 944661 son la misma convocatoria ("Extracto de la Orden…" y "Orden…") y la regla de la 4.6 no las agrupa; los premios de FP de Ceuta y Melilla salen como `España` porque los convoca el Estado. Parte 2 (cliente) pendiente |
 | 2026-11-27 | 4 | **4.7 (opcional)** GraphQL de solo lectura. **search-service:** `app/graphql_api.py` con Strawberry 0.341.3, montado en `/graphql` (fuera de la spec OpenAPI): `searchGrants` (los mismos parámetros que `/grants/search`; `Region` y `BeneficiaryType` como enums sin tildes) y `grant(bdnsCode)` (`null` si no existe), sin mutaciones. Sin lógica propia: el cuerpo de `/grants/search` y del detalle pasa a `run_search` y `load_detail` (`app/routes/grants.py`), que usan las dos interfaces. Errores con `extensions.code = VALIDATION_ERROR`; como mucho 50 resultados, profundidad máxima 6 (el esquema no tiene ciclos), sin consultas por lotes. **Gateway:** `/api/graphql` en la tabla de rutas, sin sesión y con el límite general (100/min); nota en `/api/docs`. **GraphiQL sin CDN** (en unos 10 minutos, dentro del límite de 30): `client/public/graphiql/index.html` con GraphiQL 3.9 y React 18 de las dependencias de desarrollo del cliente, copiados a `dist/graphiql/vendor/` por un plugin de `vite.config.ts` (no se suben al repositorio); `GET /api/graphql` en el navegador redirige allí y `/graphiql` a `/graphiql/`. `docs/graphql.md`, README y lista de la demo (plan B). **Empates:** `search_chunks` ordena las puntuaciones iguales por código BDNS. +33 tests en search-service (106), +4 Vitest en el gateway (45) | **Criterio cumplido:** el test hace las 10 consultas de `search_eval.py` (con y sin `approximate`, más una agrupada) por REST y por GraphQL con los mismos datos falsos, y las respuestas son idénticas campo a campo; con datos reales, por el gateway (`scripts/compare_graphql.py`): las 10, con y sin `approximate`, y el detalle del primer resultado de cada una, **todo igual**. **Encontrado al comparar:** 935301 y 935302 (mismo texto) empatan a 0,7222 y Qdrant devolvía su orden cambiado de una llamada a otra; con el desempate por código el orden es siempre el mismo, y el top 5 de `search_eval.py` no cambia. En el navegador, GraphiQL carga solo desde `localhost:8080` (comprobado en las peticiones de red) y ejecuta la consulta de ejemplo con Ctrl+Intro. Comprobado el ejemplo de curl de `docs/graphql.md`. **Sin comprobar:** el ejemplo de PowerShell (PowerShell está bloqueado en esta sesión). El script de comparación hace unas 50 peticiones: lanzarlo dos veces seguidas supera el límite de 100/min (429), como debe |

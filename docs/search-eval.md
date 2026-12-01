@@ -1,5 +1,7 @@
 # Search evaluation
 
+> Since 1 Dec 2026 all the code is under `src/`: file paths in this document are relative to `src/`, and the commands are run from `src/`.
+
 Task 1.8 (2026-11-18). To be repeated in task 4.2.
 
 ## Method
@@ -21,7 +23,7 @@ Task 1.8 (2026-11-18). To be repeated in task 4.2.
   - **Hit@5:** the top 5 has at least one relevant grant.
   - **P@5:** relevant grants out of 5.
 
-The script is [`search-service/scripts/search_eval.py`](../search-service/scripts/search_eval.py). It prints the
+The script is [`search-service/scripts/search_eval.py`](../src/search-service/scripts/search_eval.py). It prints the
 SQL check and the top 5 of each query:
 
 ```powershell

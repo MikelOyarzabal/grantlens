@@ -1,5 +1,7 @@
 # GraphQL API (task 4.7)
 
+> Since 1 Dec 2026 all the code is under `src/`: file paths in this document are relative to `src/`, and the commands are run from `src/`.
+
 A read-only GraphQL endpoint over the same data as the REST API: an additional programmatic
 interface. It has **no logic of its own**: `searchGrants` runs the same function as
 `GET /api/grants/search` and `grant` the same as `GET /api/grants/{bdns_code}`

@@ -1,16 +1,16 @@
 # Demo checklist (task 4.5)
 
 For the rehearsal on 12–13 Dec 2026 and the demo itself. Commands are for PowerShell, from the
-repository root. Tick each box in a copy of this file, not here.
+`src/` folder. Tick each box in a copy of this file, not here.
 
 ## Before the rehearsal (12 Dec)
 
 - [ ] **Final export of the demo data (task 4.4b)**, after a successful load that day:
       `docker compose exec ingestion-worker python -m worker.demo_data --export --on 2026-12-15`,
-      then commit `demo/grants.json.gz`.
+      then commit `src/demo/grants.json.gz`.
 - [ ] Check the queries and questions below again on that day's data, and replace any that no
       longer give a good result (calls close, and new ones arrive).
-- [ ] **Rehearse from a clean clone** in another folder, following only the README: `git clone`,
+- [ ] **Rehearse from a clean clone** in another folder, following only `src/README.md`: `git clone`, `cd grantlens/src`,
       `Copy-Item .env.example .env`, a new `JWT_SECRET`, `docker compose --profile ollama up -d --build`,
       the demo data (`worker.demo_data --load`) and `ollama pull qwen3:8b` if the model volume is new.
       Note how long each step takes and fix the README where it is unclear.

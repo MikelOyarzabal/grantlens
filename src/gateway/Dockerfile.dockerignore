@@ -1,4 +1,4 @@
-# Build context of the gateway image is the repo root: send only the gateway and the client.
+# Build context of the gateway image is src/: send only the gateway and the client.
 *
 !gateway/package.json
 !gateway/package-lock.json

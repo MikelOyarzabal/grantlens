@@ -23,7 +23,7 @@ venv/
 
 # Local caches (BDNS responses, embedding models)
 .cache/
-ingestion-worker/.cache/
+src/ingestion-worker/.cache/
 models/
 
 # Editors / OS
@@ -31,3 +31,7 @@ models/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Claude Code (local configuration of the author's development environment)
+.claude/
+CLAUDE.md

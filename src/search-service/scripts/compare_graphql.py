@@ -4,7 +4,7 @@ For the 10 test queries of search_eval.py (with their filters), each one also wi
 approximate=true, it sends the same search to GET /api/grants/search and to POST /api/graphql and
 compares the answers field by field, in order. Also the detail of the first result of each query.
 
-Run it from the repository root, with the stack up (it uses the public gateway, port 8080):
+Run it from src/, with the stack up (it uses the public gateway, port 8080):
     search-service\\.venv\\Scripts\\python search-service/scripts/compare_graphql.py
 """
 

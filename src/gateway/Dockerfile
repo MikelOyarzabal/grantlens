@@ -1,4 +1,4 @@
-# Build context: the repo root (docker-compose.yml), so the image can include the web client.
+# Build context: src/ (docker-compose.yml), so the image can include the web client.
 # Files sent to the build: gateway/Dockerfile.dockerignore.
 
 # ---------- Stage 1: build the SPA (client/) ----------

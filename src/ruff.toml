@@ -1,5 +1,5 @@
 # Ruff (lint and format) for the Python code: common/, search-service/ and ingestion-worker/.
-# Run from the repository root: `ruff check .` and `ruff format --check .`
+# Run from src/: `ruff check .` and `ruff format --check .`
 target-version = "py312"
 line-length = 120
 extend-exclude = ["**/.venv", "**/.cache"]

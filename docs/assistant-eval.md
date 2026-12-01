@@ -1,5 +1,7 @@
 # Assistant evaluation ("¿Cumplo los requisitos?", task 3.5)
 
+> Since 1 Dec 2026 all the code is under `src/`: file paths in this document are relative to `src/`.
+
 Nine real questions, three per grant, asked through the gateway (`POST /api/assistant/chat?stream=true`)
 with `qwen3:8b` on the RTX 4060 (Ollama in Docker), on 23 Nov 2026. Each answer was checked by hand
 against the grant's official text.

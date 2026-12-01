@@ -1,5 +1,7 @@
 # Revisión de la base visual del cliente (Modern Web Guidance)
 
+> Desde el 1 dic 2026 todo el código está en `src/`: las rutas de este documento son relativas a `src/`, y los comandos se ejecutan desde `src/`.
+
 Revisión hecha el 20 nov 2026 con la skill `modern-web-guidance` (plugin de Google Chrome; guías del 12 oct 2026), sobre la base visual del cliente (`client/src/styles/`, `client/index.html`, `client/src/ui.ts`, `client/src/forms.ts`, `client/src/views/login.ts`, `client/src/router.ts`). Guías consultadas: accessibility, accessible-error-announcement, validate-input-after-interaction, required-field-feedback, autofill-sign-in-form, autofill-sign-up-form, respect-os-text-scale, css, css-layout, responsive-design, card, navbar, spinner, fluid-scaling, html, browser-ui-theming, motion, color, single-line-overflow, accessible-generated-content, same-document-transitions, faster-spa-view-transitions.
 
 Los números de línea de los hallazgos son los del código **antes** de aplicar los cambios.
@@ -32,6 +34,23 @@ Los números de línea de los hallazgos son los del código **antes** de aplicar
 | H1 `<search>` | Baja | Preparado (ejemplo en `/componentes`); se usa en la 2.5 |
 | H2 Título antes que el estado en la tarjeta | Baja | Aplicado |
 | V1 Animaciones paradas durante la transición | Baja | Aceptado tal cual |
+
+## Capturas de la base visual: antes y después
+
+Capturas del 20 nov 2026, antes de la vista de búsqueda definitiva (2.5): «antes» son los estilos provisionales de la 2.4 y «después», la base visual (tokens, cabecera, tarjetas, formularios con errores). Las de 1280 px se hicieron con Chrome *headless*; las de 375 px, con el panel del navegador, porque Chrome *headless* no baja de unos 500 px de ancho. La interfaz actual se ve en las capturas de [src/README.md](../src/README.md).
+
+| Página | Antes | Después |
+| --- | --- | --- |
+| Búsqueda, 1280 px | ![Búsqueda antes, 1280 px](screenshots/visual-base/before-1280-search.png) | ![Búsqueda después, 1280 px](screenshots/visual-base/after-1280-search.png) |
+| Login, 1280 px | ![Login antes, 1280 px](screenshots/visual-base/before-1280-login.png) | ![Login después, 1280 px](screenshots/visual-base/after-1280-login.png) |
+| Búsqueda, 375 px | ![Búsqueda antes, 375 px](screenshots/visual-base/before-375-search.jpg) | ![Búsqueda después, 375 px](screenshots/visual-base/after-375-search.jpg) |
+| Login, 375 px | ![Login antes, 375 px](screenshots/visual-base/before-375-login.jpg) | ![Login después, 375 px](screenshots/visual-base/after-375-login.jpg) |
+
+Solo después (no había equivalente antes):
+
+- [Registro, 1280 px](screenshots/visual-base/after-1280-register.png)
+- [Registro con errores en los campos, 375 px](screenshots/visual-base/after-375-register-errors.jpg)
+- [Página `/componentes` con todos los componentes, 1280 px](screenshots/visual-base/after-1280-components.png)
 
 ## Accesibilidad
 

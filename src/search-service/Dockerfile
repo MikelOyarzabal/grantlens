@@ -1,4 +1,4 @@
-# Build context is the repository root, so the shared common/ package can be copied.
+# Build context is src/ (docker-compose.yml), so the shared common/ package can be copied.
 FROM python:3.12-slim
 WORKDIR /srv
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/srv \

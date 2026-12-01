@@ -1,4 +1,4 @@
-# Used by the Python services, whose build context is the repo root
+# Used by the Python services, whose build context is src/
 .git
 .env
 **/node_modules
