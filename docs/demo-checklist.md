@@ -11,7 +11,7 @@ For the rehearsal on 12–13 Dec 2026 and the demo itself. Commands are for Powe
 - [ ] Check the queries and questions below again on that day's data, and replace any that no
       longer give a good result (calls close, and new ones arrive).
 - [ ] **Rehearse from a clean clone** in another folder, following only `src/README.md`: `git clone`, `cd grantlens/src`,
-      `Copy-Item .env.example .env`, a new `JWT_SECRET`, `docker compose --profile ollama up -d --build`,
+      `Copy-Item .env.example .env`, a new `JWT_SECRET`, `LLM_PROVIDER=ollama` (the example has `none`), `docker compose --profile ollama up -d --build`,
       the demo data (`worker.demo_data --load`) and `ollama pull qwen3:8b` if the model volume is new.
       Note how long each step takes and fix the README where it is unclear.
 - [ ] Time the whole demo: it should fit the slot with a margin of a few minutes.
@@ -104,7 +104,7 @@ Then open "Fragmentos de la convocatoria usados" to show where the answer comes 
 | What fails | What to do |
 | --- | --- |
 | The BDNS does not answer, or the data is old | `docker compose exec ingestion-worker python -m worker.demo_data --load` (about 3 min). Everything else works the same |
-| Ollama or the GPU fails | Summaries are already stored and still show. For the assistant, show the backup video, or switch to `LLM_PROVIDER=gemini` with a key in `.env` and `docker compose up -d search-service` (prepare and test the key beforehand) |
+| Ollama or the GPU fails | Summaries are already stored and still show. For the assistant, show the backup video, or switch to `LLM_PROVIDER=gemini` with a key in `.env` (`LLM_MODEL` can stay as it is: `qwen3:8b` is ignored for Gemini) and `docker compose up -d search-service` (prepare and test the key beforehand; Gemini answered a real summary in 1.6 s on 1 Dec) |
 | Docker does not start, or the laptop fails | Play the backup video |
 | The network of the room blocks something | Nothing in the demo needs the network once the stack is up and the models are downloaded |
 | GraphiQL does not open or looks wrong | It is served locally (`/graphiql/`), with no CDN. If it still fails, show the same query from the terminal with the PowerShell or curl example of [graphql.md](graphql.md) |

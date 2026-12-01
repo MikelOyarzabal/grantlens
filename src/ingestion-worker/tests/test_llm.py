@@ -23,6 +23,7 @@ from common.llm.provider import (
     LLMConfigError,
     LLMError,
     LLMUnavailable,
+    model_for,
     provider_from_env,
 )
 
@@ -299,6 +300,44 @@ def test_provider_from_env():
         provider_from_env({"LLM_PROVIDER": "gemini"})
     with pytest.raises(LLMConfigError, match="Unknown"):
         provider_from_env({"LLM_PROVIDER": "openai"})
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "used"),
+    [
+        # Empty: the provider's default
+        ("gemini", "", "gemini-3.5-flash-lite"),
+        ("anthropic", "  ", "claude-haiku-5-5"),
+        ("ollama", "", "qwen3:8b"),
+        # A model of the same provider is kept
+        ("gemini", "gemini-3.6-flash", "gemini-3.6-flash"),
+        ("gemini", "models/gemini-3.5-flash-lite", "models/gemini-3.5-flash-lite"),
+        ("gemini", "gemma-3-27b-it", "gemma-3-27b-it"),
+        ("anthropic", "claude-sonnet-5-5", "claude-sonnet-5-5"),
+        ("ollama", "qwen3:4b", "qwen3:4b"),
+        ("ollama", "llama3.2", "llama3.2"),
+        # Clearly another provider's: the default, not a 404 on every request
+        ("gemini", "qwen3:8b", "gemini-3.5-flash-lite"),
+        ("gemini", "claude-haiku-5-5", "gemini-3.5-flash-lite"),
+        ("anthropic", "qwen3:8b", "claude-haiku-5-5"),
+        ("anthropic", "gemini-3.5-flash-lite", "claude-haiku-5-5"),
+        ("ollama", "gemini-3.5-flash-lite", "qwen3:8b"),
+        ("ollama", "claude-haiku-5-5", "qwen3:8b"),
+    ],
+)
+def test_model_for(provider, model, used):
+    assert model_for(provider, model) == used
+
+
+def test_a_model_of_another_provider_is_replaced_with_a_warning(caplog):
+    # Only LLM_PROVIDER changed: LLM_MODEL=qwen3:8b is still there from Ollama (found on 1 Dec)
+    env = {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k", "LLM_MODEL": "qwen3:8b"}
+    with caplog.at_level("WARNING"):
+        assert provider_from_env(env).model == "gemini-3.5-flash-lite"
+    assert "LLM_MODEL=qwen3:8b is not a gemini model: using gemini-3.5-flash-lite" in caplog.text
+    caplog.clear()
+    provider_from_env({"LLM_PROVIDER": "ollama", "LLM_MODEL": "qwen3:4b"})
+    assert caplog.text == ""  # no warning for a model of the same provider
 
 
 # ---------- query rewriting (task 3.6) ----------

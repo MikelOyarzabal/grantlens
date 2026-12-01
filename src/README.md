@@ -158,7 +158,7 @@ Set your own `JWT_SECRET` in `.env` (the services refuse to start without one, a
 $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
 ```
 
-Choose the LLM in `.env` with `LLM_PROVIDER` (see [AI summaries and the assistant](#ai-summaries-and-the-assistant-llm); `none` works everywhere). Then start everything:
+The example starts with `LLM_PROVIDER=none`, which works on any computer: the stored AI summaries are shown and the assistant says it is not active. To use the assistant, change only `LLM_PROVIDER` to `ollama` or `gemini` (see [AI summaries and the assistant](#ai-summaries-and-the-assistant-llm)); `LLM_MODEL` can stay empty. Then start everything:
 
 ```powershell
 docker compose up -d --build
@@ -268,8 +268,8 @@ Docker Compose reads them from `src/.env` (copy [`.env.example`](.env.example), 
 | `EMBEDDING_MODEL` | search-service, worker | `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` | Changing it re-embeds every grant on the next load |
 | `SEARCH_MIN_SCORE`, `MATCH_MIN_SCORE`, `RECOMMEND_MIN_SCORE` | search-service | `0.47`, `0.55`, `0.55` | Minimum scores of the search, the alerts and the recommendations ([docs/search-eval.md](../docs/search-eval.md)) |
 | `QUERY_REWRITE` | search-service | `false` | Query rewriting with the LLM: evaluated and not adopted |
-| `LLM_PROVIDER` | search-service, worker | `ollama` in the example | `ollama`, `gemini`, `anthropic` or `none` ([below](#ai-summaries-and-the-assistant-llm)) |
-| `LLM_MODEL` | search-service, worker | empty = the provider's default | Model name |
+| `LLM_PROVIDER` | search-service, worker | `none` in the example | `ollama`, `gemini`, `anthropic` or `none` ([below](#ai-summaries-and-the-assistant-llm)) |
+| `LLM_MODEL` | search-service, worker | empty = the provider's default | Model name. A name of another provider (e.g. `qwen3:8b` with `gemini`) is ignored with a warning in the log, and the default is used |
 | `OLLAMA_URL`, `OLLAMA_KEEP_ALIVE` | search-service, worker | `http://ollama:11434`, `1h` | Only with `ollama` |
 | `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` | search-service, worker | empty | Only with `gemini` / `anthropic`. Your own key, only in `.env` |
 | `BDNS_BASE_URL` | worker | `https://www.infosubvenciones.es/bdnstrans/api` | BDNS API |
@@ -286,11 +286,11 @@ The ingestion worker writes a short summary of each grant once and stores it in 
 | `LLM_PROVIDER` | Needs | Notes |
 | --- | --- | --- |
 | `ollama` | An NVIDIA GPU with Docker **or** Ollama installed on the host | Local model (`qwen3:8b` by default), free, nothing leaves the machine |
-| `gemini` | `GEMINI_API_KEY` | Google Gemini API (`gemini-3.5-flash-lite` by default) |
+| `gemini` | `GEMINI_API_KEY` | Google Gemini API (`gemini-3.5-flash-lite` by default). Tested with a real call on 1 Dec 2026: a correct summary in 1.6 s |
 | `anthropic` | `ANTHROPIC_API_KEY` | Claude API (`claude-haiku-5-5` by default) |
-| `none` | Nothing | No new summaries (the stored ones are still shown) and no assistant, which says so in its panel; everything else works the same. See [Without a GPU](#without-a-gpu-sin-gpu) |
+| `none` (**default**) | Nothing | No new summaries (the stored ones are still shown) and no assistant, which says so in its panel; everything else works the same. See [Without a GPU](#without-a-gpu-sin-gpu) |
 
-`LLM_MODEL` overrides the default model. If the LLM cannot be reached, the ingestion still finishes and the summaries are written in a later run. The user's personal data is never sent to the LLM; the assistant sends only the question and fragments of the official text.
+To switch, change only `LLM_PROVIDER` and leave `LLM_MODEL` empty: each provider has its default model. `LLM_MODEL` overrides it; a name that clearly belongs to another provider (for example `qwen3:8b` left from Ollama when switching to `gemini`) is ignored, the log says so, and the default is used. If the LLM cannot be reached, the ingestion still finishes and the summaries are written in a later run. The user's personal data is never sent to the LLM; the assistant sends only the question and fragments of the official text.
 
 ### Without a GPU (Sin GPU)
 
@@ -303,7 +303,7 @@ Ollama needs an NVIDIA GPU to be fast. Without one there are two simple options;
 | Assistant "¿Cumplo los requisitos?" | Not available: the panel says so clearly ("El asistente no está activado en esta instalación…"), no error | Works |
 | Everything else (search, filters, detail, login, saved grants, alerts, recommendations, REST, GraphQL) | Works the same | Works the same |
 
-**A. `none` with the demo data.** In `.env` set `LLM_PROVIDER=none`, then start and load the demo data (about 3 minutes):
+**A. `none` with the demo data.** `LLM_PROVIDER=none` is already the value in `.env.example`, so a copied `.env` needs no change. Start and load the demo data (about 3 minutes):
 
 ```powershell
 docker compose up -d --build
@@ -321,13 +321,13 @@ LLM_PROVIDER=gemini
 GEMINI_API_KEY=your-key
 ```
 
-Then `docker compose up -d` recreates the services with it (the default model is `gemini-3.5-flash-lite`; `LLM_MODEL` changes it). To avoid spending the free quota on summaries, set `SUMMARY_LIMIT_PER_RUN=0`: the assistant still works. Note that the assistant then sends the user's question and fragments of the official text to Google; the user's profile and account data are never sent.
+`LLM_MODEL` can stay empty. Then `docker compose up -d` recreates the services with it (the default model is `gemini-3.5-flash-lite`). **Tested with a real key on 1 Dec 2026:** a correct summary of grant 944815 in 1.6 s (2,916 input tokens, 181 output tokens), which passed the amount and date check. To try your key once without saving anything: `docker compose exec -e LLM_PROVIDER=gemini -e GEMINI_API_KEY ingestion-worker python -m worker.summaries --dry-run --limit 1`, with the key in `$env:GEMINI_API_KEY`. To avoid spending the free quota on summaries, set `SUMMARY_LIMIT_PER_RUN=0`: the assistant still works. Note that the assistant then sends the user's question and fragments of the official text to Google; the user's profile and account data are never sent.
 
 **No API key ever goes in the repository.** Keys live only in `src/.env`, which is in `.gitignore`; `.env.example` has the variables empty. Check before a commit that `git status` does not list `.env`.
 
 ### Ollama in Docker (NVIDIA GPU)
 
-Needs Docker Desktop with WSL 2 (Windows) or the NVIDIA Container Toolkit (Linux). The `ollama` service only starts with its profile:
+Needs Docker Desktop with WSL 2 (Windows) or the NVIDIA Container Toolkit (Linux). Set `LLM_PROVIDER=ollama` in `.env` (`LLM_MODEL` can stay empty: `qwen3:8b`). The `ollama` service only starts with its profile:
 
 ```powershell
 docker compose --profile ollama up -d
@@ -373,7 +373,7 @@ ollama pull hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M
 ollama cp hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M qwen3:8b
 ```
 
-Then set `OLLAMA_URL=http://host.docker.internal:11434` in `.env` and do not start the `ollama` profile. Without a GPU it works, but each summary takes much longer; a smaller model (`ollama pull qwen3:4b` and `LLM_MODEL=qwen3:4b`) is faster.
+Then set `LLM_PROVIDER=ollama` and `OLLAMA_URL=http://host.docker.internal:11434` in `.env` and do not start the `ollama` profile. Without a GPU it works, but each summary takes much longer; a smaller model (`ollama pull qwen3:4b` and `LLM_MODEL=qwen3:4b`) is faster.
 
 ### Generating summaries by hand
 
@@ -477,7 +477,7 @@ Open <http://localhost:5173>. Vite reloads the page on every change and forwards
 
 ## Tests
 
-555 automated tests (client 142, gateway 49, users-service 79, search-service 130, ingestion-worker 155). The Node tests use `fastify.inject()` (no server, no network) and the Python tests use FastAPI's `TestClient`, an in-memory Qdrant and real BDNS responses saved as fixtures. None needs Docker running.
+580 automated tests (client 146, gateway 49, users-service 79, search-service 135, ingestion-worker 171). The Node tests use `fastify.inject()` (no server, no network) and the Python tests use FastAPI's `TestClient`, an in-memory Qdrant and real BDNS responses saved as fixtures. None needs Docker running.
 
 | Part | Framework | Command (from `src/`) |
 | --- | --- | --- |

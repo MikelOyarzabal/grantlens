@@ -1,7 +1,8 @@
 """LLM adapter (PLAN.md, architecture rule 5): one interface, three providers.
 
     LLM_PROVIDER = ollama | gemini | anthropic   (empty or "none": no LLM, no summaries)
-    LLM_MODEL    = the provider's model name     (empty: the default below)
+    LLM_MODEL    = the provider's model name     (empty: the default below; a name that is
+                                                  clearly another provider's is ignored, with a warning)
 
 - ollama: a local model (no API key, nothing leaves the machine). OLLAMA_URL says where Ollama
   runs: the `ollama` container (docker compose --profile ollama) or Ollama installed on the host
@@ -16,6 +17,7 @@ search-service will answer questions (3.5).
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 from abc import ABC, abstractmethod
@@ -44,6 +46,35 @@ DEFAULT_MODELS = {
     # Current Haiku: the cheapest Claude model.
     "anthropic": "claude-haiku-5-5",
 }
+
+# How each provider's model names start. Gemini and Claude only serve their own families; Ollama
+# serves any open model, so for it only a Gemini or Claude name is clearly wrong.
+OWN_PREFIXES = {"gemini": ("gemini-", "gemma-"), "anthropic": ("claude-",)}
+API_ONLY_PREFIXES = ("gemini-", "claude-")
+
+log = logging.getLogger(__name__)
+
+
+def model_for(provider: str, model: str) -> str:
+    """The model to use: LLM_MODEL, or the provider's default if it is empty or clearly belongs to
+    another provider. Changing only LLM_PROVIDER (e.g. to gemini, with LLM_MODEL=qwen3:8b left from
+    Ollama) then works instead of failing on every request with "model not found"."""
+    model = model.strip()
+    default = DEFAULT_MODELS[provider]
+    if not model:
+        return default
+    name = model.lower().removeprefix("models/")
+    own = OWN_PREFIXES.get(provider)
+    foreign = not name.startswith(own) if own else name.startswith(API_ONLY_PREFIXES)
+    if foreign:
+        log.warning(
+            "LLM_MODEL=%s is not a %s model: using %s, the default. Leave LLM_MODEL empty to use it.",
+            model,
+            provider,
+            default,
+        )
+        return default
+    return model
 
 
 class LLMError(Exception):
@@ -131,7 +162,7 @@ def provider_from_env(env: dict[str, str] | None = None, timeout: float | None =
         return None
     if name not in DEFAULT_MODELS:
         raise LLMConfigError(f"Unknown LLM_PROVIDER {name!r} (use ollama, gemini, anthropic or none)")
-    model = env.get("LLM_MODEL", "").strip() or DEFAULT_MODELS[name]
+    model = model_for(name, env.get("LLM_MODEL", ""))
 
     if name == "ollama":
         from common.llm.ollama import DEFAULT_KEEP_ALIVE, OllamaProvider
