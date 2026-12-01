@@ -221,7 +221,9 @@ The repository includes a snapshot of 400 grants ([demo/](demo/README.md)) with 
 docker compose exec ingestion-worker python -m worker.demo_data --load
 ```
 
-It embeds the grants into Qdrant again, which takes about 3 minutes on a CPU; search works when it finishes. `/api/health` keeps `last_ingest_ok_at` empty (it only counts real BDNS loads), so the worker still tries a normal load in the background: if the BDNS answers, it adds the newest calls; if not, it retries every hour and the demo data stays as it is. Until a real load succeeds, `/api/health` says `degraded` with a warning: everything works.
+It embeds the grants into Qdrant again, which takes about 3 minutes on a CPU; search works when it finishes. `/api/health` keeps `last_ingest_ok_at` empty (it only counts real BDNS loads), so the worker still tries a normal load in the background: if the BDNS answers, it adds the newest calls; if not, it retries every hour and the demo data stays as it is.
+
+> **`degraded` after loading the demo data is normal.** Until the first real load from the BDNS finishes, `/api/health` answers HTTP 200 with `"status": "degraded"`, `"last_ingest_ok_at": null` and the warning `"No hay ninguna carga de datos correcta todavía"`. Every service is `ok` and the whole app works (search, detail, summaries, login, saved grants, alerts, APIs): `degraded` only says that the data has not come from a real BDNS load yet. It turns to `ok` by itself when the worker's first load finishes (2–3 hours for the first 30 days), or never if the BDNS cannot be reached, which is fine for a demo. Only `error` (HTTP 503) means a service is down.
 
 ## Trying the APIs
 
@@ -526,6 +528,7 @@ The BOE open-data API was considered as a second source (optional task 3.4) but 
 | `/api/health` says a service is `unreachable`, or the app says "El servicio no está disponible" | It may still be starting (search-service loads its model first, about 30 s). Check `docker compose ps` and `docker compose logs <service>`. Start the whole stack, not one service on its own: `docker compose restart search-service` with the rest stopped makes it restart in a loop, because it cannot find grants-db. |
 | The search returns nothing | The first data load has not reached its embedding step yet (see [What happens the first time](#what-happens-the-first-time)), or load the [demo data](#demo-data-start-in-minutes-without-the-bdns). |
 | The BDNS does not answer (before a demo) | Load the [demo data](#demo-data-start-in-minutes-without-the-bdns): everything works without it. |
+| `/api/health` says `degraded` right after loading the demo data | Normal: there has been no real BDNS load yet, and everything works. See the note in [Demo data](#demo-data-start-in-minutes-without-the-bdns). |
 | `last_ingest_ok_at` is old or `null` | The worker starts a catch-up load on its own within 15 minutes, or within an hour if the last load failed (for example, the BDNS was down). To start one now: `docker compose exec ingestion-worker python -m worker.main --once`. While the computer sleeps, Docker's virtual machine sleeps too and the 3:00 load waits. |
 | Port 8080 is in use | Set `GATEWAY_PORT` in `.env` to another port. |
 | The gateway or users-service exits at start | `JWT_SECRET` is missing in `.env`. |
