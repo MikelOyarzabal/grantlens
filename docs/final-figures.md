@@ -83,7 +83,7 @@ in the text and one asking for a verdict. Checked by hand against the official t
 | --- | --- | --- |
 | Search (`/grants/search`) | **0.04–0.1 s** (0.1–0.2 s in task 1.6) | CPU embeddings, about 2,000 grants |
 | Recommendations ("Convocatorias para ti") | 0.1–0.3 s | 13 interests, through the gateway |
-| AI summary | **3.9 s per grant** on average (3.4–4.1 s) | `qwen3:8b` Q4_K_M, RTX 4060 Laptop, 100 % GPU, 6.0 GB VRAM, about 47 tokens/s |
+| AI summary | **3.9 s per grant** on average in the full run (first measurements: 2.3–5.1 s each) | `qwen3:8b` Q4_K_M, RTX 4060 Laptop, 100 % GPU, 6.0 GB VRAM, about 47 tokens/s |
 | AI summary with Gemini (one real call, 1 Dec) | **1.6 s** (2,916 input tokens, 181 output); correct and it passed the amount/date check | `gemini-3.5-flash-lite`, Gemini API with the author's own free key, grant 944815 |
 | All the pending summaries (22 Nov) | 1,893 grants in 2 h 4 min: 1,868 saved, 4 rejected by the check, 21 malformed (retried later) | same |
 | Assistant, first piece of text | **0.2–2.2 s** | model loaded, streaming |

@@ -82,8 +82,9 @@ Beneficiary type catalog (`/beneficiarios`):
 | 4 | GRAN EMPRESA | large companies | `gran_empresa` |
 | 5 | SIN INFORMACION ESPECIFICA | not specified | `sin_especificar` |
 
-The BDNS puts SMEs and the self-employed in one category, so `profiles.beneficiary_type`
-should use these same five values (the plan's examples listed `pyme` and `autonomo` separately).
+The BDNS puts SMEs and the self-employed in one category, so `profiles.beneficiary_type` uses the
+first four of these values (the plan's examples listed `pyme` and `autonomo` separately);
+`sin_especificar` is not offered to a user, but a search for any type also returns it.
 
 Region mapping (task 1.3, changed on 2026-11-18; now in `worker/regions.py`):
 
@@ -92,7 +93,10 @@ Region mapping (task 1.3, changed on 2026-11-18; now in `worker/regions.py`):
    community (Madrid, Canarias). If all the codes point to one community, that is the region.
 2. **`España` only for the State.** If the codes don't give one community (`ES - ESPAÑA`,
    `ES2 - NORESTE`, `XXXX - TODO EL MUNDO`, several communities, no region), the region is
-   `España` only when `organo.nivel1` is `ESTADO`.
+   `España` only when `organo.nivel1` is `ESTADO`. *Changed on 2026-11-29:* a State grant that names
+   specific communities instead of `ES` or `TODO EL MUNDO` gets that community if there is one (also
+   with a code outside Europe, `XXX`), and `NULL` if there are several, because `region` holds one
+   value (936166, vocational training awards of Ceuta and Melilla; 935165). See `regions.state_region`.
 3. **Otherwise, from the issuing body:**
    - `AUTONOMICA`: `nivel2` is the community's name (`REGIÓN DE MURCIA`).
    - `LOCAL`: `nivel2` is the town or provincial council (`CABRA`, `DIPUTACIÓN PROV. DE TOLEDO`),
@@ -228,8 +232,13 @@ summaries are written by the ingestion worker (`worker/summaries.py`), once per 
   `ai_summary_status = 'needs_review'` and the rejected summary with the reason go to
   `ai_summary_review` (migration `007_ai_summary_review.sql`), and the grant is not tried again.
   It catches wrong or invented figures, not wrong names or beneficiaries.
-- **Speed measured (2026-11-22):** 3.4–4.1 s per summary on average (2.3–5.1 s), ~47 tokens/s,
+- **Speed measured (2026-11-22):** 3.9 s per summary on average in the full run (1,893 grants in
+  2 h 4 min); in the first measurements, 3.4–4.1 s on average and 2.3–5.1 s each, ~47 tokens/s,
   prompts of 1,000–2,800 tokens.
+- **Gemini, tested on 2026-12-01** with one real call (the author's own key): `gemini-3.5-flash-lite`
+  wrote a correct summary of grant 944815 in 1.6 s (2,916 input tokens, 181 output tokens), which
+  passed the fact check. `LLM_PROVIDER=none` is the default of `.env.example`; changing only
+  `LLM_PROVIDER` is enough, because a `LLM_MODEL` of another provider is ignored (`model_for`).
 
 ### Test fixtures
 

@@ -1,176 +1,176 @@
-# Revisión de la base visual del cliente (Modern Web Guidance)
+# Review of the client's visual base (Modern Web Guidance)
 
-> Desde el 1 dic 2026 todo el código está en `src/`: las rutas de este documento son relativas a `src/`, y los comandos se ejecutan desde `src/`.
+> Since 1 Dec 2026 all the code is under `src/`: file paths in this document are relative to `src/`, and the commands are run from `src/`.
 
-Revisión hecha el 20 nov 2026 con la skill `modern-web-guidance` (plugin de Google Chrome; guías del 12 oct 2026), sobre la base visual del cliente (`client/src/styles/`, `client/index.html`, `client/src/ui.ts`, `client/src/forms.ts`, `client/src/views/login.ts`, `client/src/router.ts`). Guías consultadas: accessibility, accessible-error-announcement, validate-input-after-interaction, required-field-feedback, autofill-sign-in-form, autofill-sign-up-form, respect-os-text-scale, css, css-layout, responsive-design, card, navbar, spinner, fluid-scaling, html, browser-ui-theming, motion, color, single-line-overflow, accessible-generated-content, same-document-transitions, faster-spa-view-transitions.
+Review made on 20 Nov 2026 with Google Chrome's Modern Web Guidance guides (guides of 12 Oct 2026), on the client's visual base (`client/src/styles/`, `client/index.html`, `client/src/ui.ts`, `client/src/forms.ts`, `client/src/views/login.ts`, `client/src/router.ts`). Guides consulted: accessibility, accessible-error-announcement, validate-input-after-interaction, required-field-feedback, autofill-sign-in-form, autofill-sign-up-form, respect-os-text-scale, css, css-layout, responsive-design, card, navbar, spinner, fluid-scaling, html, browser-ui-theming, motion, color, single-line-overflow, accessible-generated-content, same-document-transitions, faster-spa-view-transitions.
 
-Los números de línea de los hallazgos son los del código **antes** de aplicar los cambios.
+The line numbers of the findings are those of the code **before** the changes were applied. User-interface texts are quoted in Spanish, as the app shows them.
 
-## Estado
+## Status
 
-| Hallazgo | Prioridad | Estado |
+| Finding | Priority | Status |
 | --- | --- | --- |
-| A1 Anillo de foco con `outline` | Alta | Aplicado |
-| A2 Error visible pero no anunciado | Alta | Aplicado |
-| A3 `aria-invalid="false"` inicial y anuncio al salir del campo | Media | Aplicado |
-| A4 Orden de encabezados en login y registro | Media | Aplicado |
-| A5 Página actual del menú en colores forzados | Media | Aplicado |
-| A6 "Cargando…" con `<progress>` | Media | Aplicado |
-| A7 "Error:" accesible en los mensajes | Baja | Aplicado |
-| A8 `role="list"` en listas sin viñetas | Baja | Aplicado (el resto de A8, no) |
-| F1 `autocomplete="username"` | Media | Aplicado |
-| F2 Botón "Mostrar contraseña" | Baja | Pendiente, opcional en la 2.8 |
-| L1 Acciones de la tarjeta y *hover* | Media | Aplicado |
-| L2 Tarjeta con `@container` | Baja | Cuando haga falta (2.5/2.7) |
-| L3 `overflow: clip` | Baja | Pendiente, opcional en la 2.8 |
-| L4 Propiedades lógicas | Baja | Pendiente, opcional en la 2.8 |
-| L5 `<meta name="text-scale">` | Baja | No aplicado |
-| C1 Reducción de movimiento por componente | Media | Aplicado |
-| C2 `:hover` sin los botones desactivados | Media | Aplicado |
-| C3 Colores sueltos a tokens | Baja | Aplicado |
-| C4 `@layer utilities` | Baja | Pendiente, opcional en la 2.8 |
-| C5 Estilos en línea en `/componentes` | Baja | No aplicado (página de desarrollo) |
-| C6 Modo oscuro | Baja | Pendiente, opcional en la 2.8 |
-| H1 `<search>` | Baja | Preparado (ejemplo en `/componentes`); se usa en la 2.5 |
-| H2 Título antes que el estado en la tarjeta | Baja | Aplicado |
-| V1 Animaciones paradas durante la transición | Baja | Aceptado tal cual |
+| A1 Focus ring with `outline` | High | Applied |
+| A2 Error visible but not announced | High | Applied |
+| A3 Initial `aria-invalid="false"` and announcement when leaving the field | Medium | Applied |
+| A4 Heading order in login and sign-up | Medium | Applied |
+| A5 Current menu page in forced colors | Medium | Applied |
+| A6 "Cargando…" with `<progress>` | Medium | Applied |
+| A7 Accessible "Error:" in the messages | Low | Applied |
+| A8 `role="list"` on lists without bullets | Low | Applied (the rest of A8, not) |
+| F1 `autocomplete="username"` | Medium | Applied |
+| F2 "Mostrar contraseña" button | Low | Not applied (optional) |
+| L1 Card actions and *hover* | Medium | Applied |
+| L2 Card with `@container` | Low | When needed (2.5/2.7) |
+| L3 `overflow: clip` | Low | Not applied (optional) |
+| L4 Logical properties | Low | Not applied (optional) |
+| L5 `<meta name="text-scale">` | Low | Not applied |
+| C1 Reduced motion per component | Medium | Applied |
+| C2 `:hover` without the disabled buttons | Medium | Applied |
+| C3 Loose colors moved to tokens | Low | Applied |
+| C4 `@layer utilities` | Low | Not applied (optional) |
+| C5 Inline styles in `/componentes` | Low | Not applied (development page) |
+| C6 Dark mode | Low | Not applied (optional) |
+| H1 `<search>` | Low | Prepared (example in `/componentes`); used in 2.5 |
+| H2 Title before the status in the card | Low | Applied |
+| V1 Animations paused during the transition | Low | Accepted as is |
 
-## Capturas de la base visual: antes y después
+## Screenshots of the visual base: before and after
 
-Capturas del 20 nov 2026, antes de la vista de búsqueda definitiva (2.5): «antes» son los estilos provisionales de la 2.4 y «después», la base visual (tokens, cabecera, tarjetas, formularios con errores). Las de 1280 px se hicieron con Chrome *headless*; las de 375 px, con el panel del navegador, porque Chrome *headless* no baja de unos 500 px de ancho. La interfaz actual se ve en las capturas de [src/README.md](../src/README.md).
+Screenshots of 20 Nov 2026, before the final search view (2.5): "before" is the provisional styling of 2.4 and "after" is the visual base (tokens, header, cards, forms with errors). The 1280 px ones were taken with headless Chrome; the 375 px ones with the browser panel, because headless Chrome does not go below about 500 px wide. The current interface is in the screenshots of [src/README.md](../src/README.md).
 
-| Página | Antes | Después |
+| Page | Before | After |
 | --- | --- | --- |
-| Búsqueda, 1280 px | ![Búsqueda antes, 1280 px](screenshots/visual-base/before-1280-search.png) | ![Búsqueda después, 1280 px](screenshots/visual-base/after-1280-search.png) |
-| Login, 1280 px | ![Login antes, 1280 px](screenshots/visual-base/before-1280-login.png) | ![Login después, 1280 px](screenshots/visual-base/after-1280-login.png) |
-| Búsqueda, 375 px | ![Búsqueda antes, 375 px](screenshots/visual-base/before-375-search.jpg) | ![Búsqueda después, 375 px](screenshots/visual-base/after-375-search.jpg) |
-| Login, 375 px | ![Login antes, 375 px](screenshots/visual-base/before-375-login.jpg) | ![Login después, 375 px](screenshots/visual-base/after-375-login.jpg) |
+| Search, 1280 px | ![Search before, 1280 px](screenshots/visual-base/before-1280-search.png) | ![Search after, 1280 px](screenshots/visual-base/after-1280-search.png) |
+| Login, 1280 px | ![Login before, 1280 px](screenshots/visual-base/before-1280-login.png) | ![Login after, 1280 px](screenshots/visual-base/after-1280-login.png) |
+| Search, 375 px | ![Search before, 375 px](screenshots/visual-base/before-375-search.jpg) | ![Search after, 375 px](screenshots/visual-base/after-375-search.jpg) |
+| Login, 375 px | ![Login before, 375 px](screenshots/visual-base/before-375-login.jpg) | ![Login after, 375 px](screenshots/visual-base/after-375-login.jpg) |
 
-Solo después (no había equivalente antes):
+Only after (there was no equivalent before):
 
-- [Registro, 1280 px](screenshots/visual-base/after-1280-register.png)
-- [Registro con errores en los campos, 375 px](screenshots/visual-base/after-375-register-errors.jpg)
-- [Página `/componentes` con todos los componentes, 1280 px](screenshots/visual-base/after-1280-components.png)
+- [Sign-up, 1280 px](screenshots/visual-base/after-1280-register.png)
+- [Sign-up with field errors, 375 px](screenshots/visual-base/after-375-register-errors.jpg)
+- [`/componentes` page with every component, 1280 px](screenshots/visual-base/after-1280-components.png)
 
-## Accesibilidad
+## Accessibility
 
-### A1 · ALTA · El foco de las tarjetas no se ve en modo de colores forzados, y `:focus-visible` cambia el radio de los elementos
+### A1 · HIGH · The focus of the cards cannot be seen in forced colors mode, and `:focus-visible` changes the radius of the elements
 - `client/src/styles/base.css:100-104`, `client/src/styles/components.css:394-396`, `:427-429`, `:69-73`
-- Qué pasa: el anillo de foco es un `box-shadow`. En la tarjeta, el enlace quita su propio anillo (`box-shadow: none`) y lo dibuja la tarjeta con otro `box-shadow`; el truco del `outline: 2px solid transparent` solo está en el enlace, no en la tarjeta. En colores forzados (alto contraste de Windows) el navegador quita todos los `box-shadow`, así que una tarjeta enfocada con teclado no muestra nada. Además, la regla global pone `border-radius: var(--radius-sm)` a todo lo que recibe foco: los botones y enlaces del menú (radio 8 px) pasan a 4 px al enfocarlos.
-- Guía (accessibility): "Prefer `outline` over other properties for focus rings… provide an outline-based fallback… using the `forced-colors` media query" y "Pair custom focus outlines with `outline-offset`". Card: dibujar el foco en la tarjeta con `:has(a.card-link:focus-visible)`.
-- Cambio propuesto:
+- What happens: the focus ring is a `box-shadow`. In the card, the link removes its own ring (`box-shadow: none`) and the card draws it with another `box-shadow`; the `outline: 2px solid transparent` trick is only on the link, not on the card. In forced colors (Windows high contrast) the browser removes every `box-shadow`, so a card focused with the keyboard shows nothing. Also, the global rule sets `border-radius: var(--radius-sm)` on everything that receives focus: the menu's buttons and links (8 px radius) become 4 px when focused.
+- Guide (accessibility): "Prefer `outline` over other properties for focus rings… provide an outline-based fallback… using the `forced-colors` media query" and "Pair custom focus outlines with `outline-offset`". Card: draw the focus on the card with `:has(a.card-link:focus-visible)`.
+- Proposed change:
   ```css
   /* base.css */
   :focus-visible { outline: 2px solid var(--color-steel); outline-offset: 2px; }
-  .site-header :focus-visible { outline-color: var(--color-text-on-dark); } /* 14,6:1 sobre navy */
+  .site-header :focus-visible { outline-color: var(--color-text-on-dark); } /* 14.6:1 on navy */
   /* components.css */
   .grant-card-link:focus-visible { outline: none; }
   .grant-card:has(.grant-card-link:focus-visible) { outline: 2px solid var(--color-steel); outline-offset: 2px; }
   .input:focus-visible, .select:focus-visible { outline-offset: 0; }
   ```
-  El `outline` sigue el `border-radius` del elemento (ya no hace falta cambiarlo), sobrevive a los colores forzados y desaparece `--focus-ring`. Los campos con error pueden quedarse con su `inset` rojo + el outline.
-- Por qué: es la base de las tarjetas de la 2.5 y 2.7; arreglarlo ahora evita copiarlo en cada vista.
+  The `outline` follows the element's `border-radius` (it no longer needs changing), survives forced colors, and `--focus-ring` goes away. Fields with an error can keep their red `inset` plus the outline.
+- Why: it is the base of the cards of 2.5 and 2.7; fixing it now avoids copying it into every view.
 
-### A2 · ALTA · Error visible pero no anunciado: campo obligatorio vaciado
-- `client/src/forms.ts:43-59` (sobre todo `:55-57`), junto con `client/src/styles/components.css:326-329`
-- Qué pasa: si el usuario escribe en "Nombre", lo borra y sale del campo, `:user-invalid` se activa (obligatorio y vacío tras interactuar) y el CSS muestra "Escribe tu nombre.", pero el `blur` no hace nada porque `input.value === ''`. El campo queda sin `aria-invalid` y el error fuera de `aria-describedby`: el lector de pantalla no se entera.
-- Guía (accessible-error-announcement): poner `aria-invalid` "at the exact same moment the visual state (`:user-invalid`) applies", comprobando `el.matches(':user-invalid')` en `blur`, `input` y `change`.
-- Cambio propuesto: en el `blur`, decidir con el estado visual en vez de con el valor:
+### A2 · HIGH · Error visible but not announced: required field emptied
+- `client/src/forms.ts:43-59` (above all `:55-57`), together with `client/src/styles/components.css:326-329`
+- What happens: if the user types in "Nombre", deletes it and leaves the field, `:user-invalid` applies (required and empty after interaction) and the CSS shows "Escribe tu nombre.", but the `blur` does nothing because `input.value === ''`. The field has no `aria-invalid` and the error is not in `aria-describedby`: the screen reader does not notice.
+- Guide (accessible-error-announcement): set `aria-invalid` "at the exact same moment the visual state (`:user-invalid`) applies", checking `el.matches(':user-invalid')` on `blur`, `input` and `change`.
+- Proposed change: on `blur`, decide with the visual state instead of the value:
   ```ts
   input.addEventListener('blur', () => {
     if (input.matches(':user-invalid') || input.value !== '') setFieldError(input, message());
   });
   ```
-  (o directamente `setFieldError(input, input.matches(':user-invalid') ? message() : null)` si se quiere que el navegador mande).
+  (or directly `setFieldError(input, input.matches(':user-invalid') ? message() : null)` to let the browser decide).
 
-### A3 · MEDIA · `aria-invalid` sin valor inicial y sin anuncio al salir del campo
+### A3 · MEDIUM · `aria-invalid` with no initial value and no announcement when leaving the field
 - `client/src/forms.ts:25-37`, `:43-59`
-- Qué pasa: los campos empiezan sin `aria-invalid`. La guía explica que Firefox y Safari exponen un campo `required` vacío como inválido desde que se carga la página, así que se oye "inválido" antes de tocar nada. Además, cuando aparece un error al salir de un campo, nadie lo anuncia (el foco ya está en el siguiente campo).
-- Guía: "Set `aria-invalid="false"` until `:user-invalid` matches, rather than leaving the attribute unset" y "Announce an error that appears when the user leaves… through one polite live region for the page, a moment later" (unos 500 ms). Al enviar, mover el foco al primer campo mal (ya se hace).
-- Cambio propuesto: en `FormChecker.add`, `input.setAttribute('aria-invalid', 'false')`; en `setFieldError(input, null)`, poner `'false'` en vez de quitarlo; y un único `<div aria-live="polite" class="visually-hidden">` para la página (p. ej. en `index.html`) donde el `blur` escribe "Etiqueta: mensaje" con `setTimeout(…, 500)` solo cuando el error aparece. No hacer de cada `.field-error` una región viva.
+- What happens: the fields start without `aria-invalid`. The guide explains that Firefox and Safari expose an empty `required` field as invalid from page load, so "invalid" is heard before touching anything. Also, when an error appears on leaving a field, nobody announces it (the focus is already on the next field).
+- Guide: "Set `aria-invalid="false"` until `:user-invalid` matches, rather than leaving the attribute unset" and "Announce an error that appears when the user leaves… through one polite live region for the page, a moment later" (about 500 ms). On submit, move the focus to the first wrong field (already done).
+- Proposed change: in `FormChecker.add`, `input.setAttribute('aria-invalid', 'false')`; in `setFieldError(input, null)`, set `'false'` instead of removing it; and a single `<div aria-live="polite" class="visually-hidden">` for the page (for example in `index.html`) where `blur` writes "Label: message" with `setTimeout(…, 500)` only when the error appears. Do not make every `.field-error` a live region.
 
-### A4 · MEDIA · Orden de encabezados en login y registro (h2 antes que h1)
-- `client/src/views/login.ts:49-57` y `:69-73`
-- Qué pasa: desde 768 px el `<aside>` (con su `<h2>`) va antes que la `<section>` con el `<h1>` en el DOM, así que el esquema de encabezados empieza por h2.
-- Guía (accessibility, html): "Use `<h1>`–`<h6>` elements sequentially"; "Use one `<h1>`… representing the main topic".
-- Cambio propuesto: poner `${ASIDE}` después de la `<section>` y colocarlo a la izquierda con `grid-template-areas` (el aside no tiene nada enfocable, así que no afecta al orden de tabulación); o cambiar su `<h2>` por un `<p class="auth-aside-title">`. Además, quitar `aria-labelledby` de la `<section class="auth-main">` (`:72`): convierte la sección en una región, y la guía dice "avoid labeling a `<section>`".
+### A4 · MEDIUM · Heading order in login and sign-up (h2 before h1)
+- `client/src/views/login.ts:49-57` and `:69-73`
+- What happens: from 768 px the `<aside>` (with its `<h2>`) comes before the `<section>` with the `<h1>` in the DOM, so the heading outline starts with an h2.
+- Guide (accessibility, html): "Use `<h1>`–`<h6>` elements sequentially"; "Use one `<h1>`… representing the main topic".
+- Proposed change: put `${ASIDE}` after the `<section>` and place it on the left with `grid-template-areas` (the aside has nothing focusable, so it does not affect the tab order); or change its `<h2>` to a `<p class="auth-aside-title">`. Also remove `aria-labelledby` from the `<section class="auth-main">` (`:72`): it turns the section into a region, and the guide says "avoid labeling a `<section>`".
 
-### A5 · MEDIA · Indicador de página actual del menú en colores forzados
+### A5 · MEDIUM · Current-page indicator of the menu in forced colors
 - `client/src/styles/components.css:69-73`
-- Qué pasa: la página actual se marca con fondo + subrayado con `box-shadow inset`; en colores forzados desaparecen los dos y los dos enlaces se ven iguales.
-- Guía (navbar, color): "adapt custom borders and current-page indicators under `forced-colors: active`"; "Don't rely on… `box-shadow`… to convey… state".
-- Cambio propuesto: dibujar la marca con algo que sobrevive, p. ej. `text-decoration: underline 2px; text-underline-offset: 0.35em` en `[aria-current='page']`, o un `border-block-end: 2px solid` (con `border-block-end: 2px solid transparent` en el resto para que no salte).
+- What happens: the current page is marked with a background and an underline made with an `inset` `box-shadow`; in forced colors both disappear and the two links look the same.
+- Guide (navbar, color): "adapt custom borders and current-page indicators under `forced-colors: active`"; "Don't rely on… `box-shadow`… to convey… state".
+- Proposed change: draw the mark with something that survives, for example `text-decoration: underline 2px; text-underline-offset: 0.35em` on `[aria-current='page']`, or a `border-block-end: 2px solid` (with `border-block-end: 2px solid transparent` on the others so nothing jumps).
 
-### A6 · MEDIA · Estado "Cargando…" como región viva en vez de `<progress>`
+### A6 · MEDIUM · "Cargando…" state as a live region instead of `<progress>`
 - `client/src/ui.ts:37-44`, `client/src/styles/components.css:585-592`
-- Qué pasa: el spinner es un `div` con `role="status"` y texto. La guía desaconseja regiones vivas para estados intermedios, y en colores forzados los dos colores del borde del spinner pasan al mismo color del sistema, así que el anillo deja de verse girar.
-- Guía (accessibility, spinner): "Don't use live regions for interstitial states like 'Loading…'… Use the HTML `<progress>` element"; el spinner de la guía es `<progress aria-label="Loading" class="loading-spinner">` con `forced-color-adjust: none` y `CanvasText`/`Canvas` en `@media (forced-colors: active)`.
-- Cambio propuesto:
+- What happens: the spinner is a `div` with `role="status"` and text. The guide advises against live regions for interstitial states, and in forced colors the two border colors of the spinner become the same system color, so the ring no longer seems to spin.
+- Guide (accessibility, spinner): "Don't use live regions for interstitial states like 'Loading…'… Use the HTML `<progress>` element"; the guide's spinner is `<progress aria-label="Loading" class="loading-spinner">` with `forced-color-adjust: none` and `CanvasText`/`Canvas` in `@media (forced-colors: active)`.
+- Proposed change:
   ```ts
   return `<div class="state"><progress class="spinner" aria-label="${escapeHtml(message)}"></progress><p class="state-text">${escapeHtml(message)}</p></div>`;
   ```
-  con `appearance: none` y los pseudoelementos de la barra ocultos en `.spinner` (los conserva: borde y `rotate`), más el bloque `forced-colors`. Para las tarjetas *skeleton*, el mismo `<progress>` en `.visually-hidden` en lugar de `role="status"`.
+  with `appearance: none` and the bar's pseudo-elements hidden in `.spinner` (it keeps its border and `rotate`), plus the `forced-colors` block. For the *skeleton* cards, the same `<progress>` in `.visually-hidden` instead of `role="status"`.
 
-### A7 · BAJA · El mensaje de error no dice "Error" de forma accesible
+### A7 · LOW · The error message does not say "Error" accessibly
 - `client/src/styles/components.css:293-301`, `client/src/views/login.ts:45`
-- Qué pasa: el icono es un `::before` sin texto alternativo y los mensajes están redactados como instrucciones ("Escribe tu email."), que no se reconocen como error si no se ve el color.
-- Guía (validate-input-after-interaction): "start each message with an error icon that has a text alternative such as 'Error' (the safest choice)".
-- Cambio propuesto: `<p class="field-error" id="…"><span class="visually-hidden">Error: </span><span></span></p>` (y que `forms.ts` escriba en el último `span`). No usar `content: … / "Error"`: la guía de contenido generado desaconseja meter texto con significado en `content`.
+- What happens: the icon is a `::before` with no text alternative, and the messages are worded as instructions ("Escribe tu email."), which are not recognized as an error without seeing the color.
+- Guide (validate-input-after-interaction): "start each message with an error icon that has a text alternative such as 'Error' (the safest choice)".
+- Proposed change: `<p class="field-error" id="…"><span class="visually-hidden">Error: </span><span></span></p>` (with `forms.ts` writing into the last `span`). Do not use `content: … / "Error"`: the generated-content guide advises against putting meaningful text in `content`.
 
-### A8 · BAJA · Varios detalles de accesibilidad
-- `client/src/views/login.ts:44`: la pista "Entre 8 y 72 caracteres." va debajo del campo; la guía pide "place the hint above the input so autocomplete popovers don't cover it".
-- `client/src/styles/components.css:692-697` (`.check-list`) y `:475-480` (`.card-list`, si en la 2.5 es un `<ul>`): con `list-style: none` + `display: grid` Safari quita la semántica de lista; la guía: "In that case `role="list"` is required".
-- `client/src/styles/base.css:126-133`: `.visually-hidden` sin `margin: -1px; padding: 0; border: 0`; la guía propone `.visually-hidden:where(:not(:focus-within, :active)) { … }` con todo `!important`.
-- `client/src/ui.ts:56`, `:67`: `emptyState`/`errorState` siempre usan `<h2>`; si en una vista van dentro de una sección con `<h2>`, se rompe la jerarquía. Propuesta: parámetro `headingLevel = 2`.
+### A8 · LOW · Several accessibility details
+- `client/src/views/login.ts:44`: the hint "Entre 8 y 72 caracteres." is below the field; the guide asks to "place the hint above the input so autocomplete popovers don't cover it".
+- `client/src/styles/components.css:692-697` (`.check-list`) and `:475-480` (`.card-list`, if it is a `<ul>` in 2.5): with `list-style: none` + `display: grid` Safari removes the list semantics; the guide: "In that case `role="list"` is required".
+- `client/src/styles/base.css:126-133`: `.visually-hidden` without `margin: -1px; padding: 0; border: 0`; the guide proposes `.visually-hidden:where(:not(:focus-within, :active)) { … }` with everything `!important`.
+- `client/src/ui.ts:56`, `:67`: `emptyState`/`errorState` always use `<h2>`; if a view puts them inside a section with an `<h2>`, the hierarchy breaks. Proposal: a `headingLevel = 2` parameter.
 
-## Formularios y autocompletado
+## Forms and autofill
 
-### F1 · MEDIA · `autocomplete` del email
+### F1 · MEDIUM · `autocomplete` of the email
 - `client/src/views/login.ts:77`
-- Qué pasa: `autocomplete="email"`.
-- Guía (autofill-sign-in-form, autofill-sign-up-form): "For email inputs use `autocomplete="username"`, since `username` is recognized by password managers… even though you should use `type="email"`".
-- Cambio propuesto: `type="email" autocomplete="username"` en login y registro (el resto ya está bien: `current-password` / `new-password`, `required`, `spellcheck="false"`, se puede pegar).
+- What happens: `autocomplete="email"`.
+- Guide (autofill-sign-in-form, autofill-sign-up-form): "For email inputs use `autocomplete="username"`, since `username` is recognized by password managers… even though you should use `type="email"`".
+- Proposed change: `type="email" autocomplete="username"` in login and sign-up (the rest is already right: `current-password` / `new-password`, `required`, `spellcheck="false"`, pasting allowed).
 
-### F2 · BAJA · Botón "Mostrar contraseña"
+### F2 · LOW · "Mostrar contraseña" button
 - `client/src/views/login.ts:80-81`
-- Guía: "You should add a Show password toggle". Propuesta: `<button type="button" class="link-button" aria-pressed="false">Mostrar</button>` junto al campo, que cambia `type` entre `password` y `text`. (El enlace "¿Olvidaste la contraseña?" que también pide la guía no aplica: no hay recuperación en el plan.)
+- Guide: "You should add a Show password toggle". Proposal: `<button type="button" class="link-button" aria-pressed="false">Mostrar</button>` next to the field, switching `type` between `password` and `text`. (The "forgot password" link the guide also asks for does not apply: there is no password recovery in the plan.)
 
-## Maquetación y responsive
+## Layout and responsive design
 
-### L1 · MEDIA · Tarjeta: capa de acciones y estado *hover*
+### L1 · MEDIUM · Card: actions layer and *hover* state
 - `client/src/ui.ts:85-101`, `client/src/styles/components.css:389-392`, `:467-473`
-- Qué pasa: (a) `z-index: 1` va en el contenedor `.grant-card-actions`, así que el hueco entre botones tapa el enlace estirado y un clic ahí no hace nada; (b) `.grant-card:hover` se activa también al pasar por "Guardar", como si fuera a navegar; (c) las acciones van en un `div`.
-- Guía (card): "Elevate interactive elements with `position: relative; z-index: 1`… Target types of elements (e.g. `a, button`)… Do NOT apply `z-index` to entire containers"; "Style the card itself on hover/focus" con `:has(a.card-link:hover)`; acciones en un `<footer>`.
-- Cambio propuesto:
+- What happens: (a) `z-index: 1` is on the `.grant-card-actions` container, so the gap between the buttons covers the stretched link and a click there does nothing; (b) `.grant-card:hover` also applies when hovering "Guardar", as if it were going to navigate; (c) the actions are in a `div`.
+- Guide (card): "Elevate interactive elements with `position: relative; z-index: 1`… Target types of elements (e.g. `a, button`)… Do NOT apply `z-index` to entire containers"; "Style the card itself on hover/focus" with `:has(a.card-link:hover)`; actions in a `<footer>`.
+- Proposed change:
   ```css
   .grant-card :is(a:not(.grant-card-link), button, input, select) { position: relative; z-index: 1; }
   .grant-card:has(.grant-card-link:hover) { border-color: var(--color-steel); box-shadow: var(--shadow); }
   ```
-  y `<footer class="grant-card-actions">` en `grantCard`.
+  and `<footer class="grant-card-actions">` in `grantCard`.
 
-### L2 · BAJA · Tarjeta adaptada a su contenedor, no al viewport
+### L2 · LOW · Card adapted to its container, not to the viewport
 - `client/src/styles/components.css:375-481`
-- Guía (card, css-layout): "Base the layout on the card's available space… make the card the size container (`container-type: inline-size`)". Hoy la tarjeta no tiene reglas por tamaño; cuando la 2.5/2.7 las necesite (p. ej. acciones a la derecha en ancho), hacerlo con `@container`, no con `@media`. Los `@media` de la cabecera (`:91`) y del login (`:666`) son de página y están bien.
+- Guide (card, css-layout): "Base the layout on the card's available space… make the card the size container (`container-type: inline-size`)". Today the card has no size rules; when 2.5/2.7 need them (for example actions on the right when wide), use `@container`, not `@media`. The `@media` rules of the header (`:91`) and of the login (`:666`) are page-level and fine.
 
-### L3 · BAJA · `overflow: hidden` donde solo se quiere recortar
-- `client/src/styles/components.css:443` (`.grant-card-snippet`) y `:634` (`.auth-layout`)
-- Guía (css-layout): "Don't reach for `overflow: hidden` when you only want to clip"; su ejemplo de `line-clamp` usa `overflow: clip`. Propuesta: `overflow: clip` en los dos.
+### L3 · LOW · `overflow: hidden` where only clipping is wanted
+- `client/src/styles/components.css:443` (`.grant-card-snippet`) and `:634` (`.auth-layout`)
+- Guide (css-layout): "Don't reach for `overflow: hidden` when you only want to clip"; its `line-clamp` example uses `overflow: clip`. Proposal: `overflow: clip` in both.
 
-### L4 · BAJA · Propiedades físicas
-- `width`/`max-width`/`height` en `base.css:114-115`, `components.css:16`, `:573`, `:632`, etc.
-- Guía (css): "Prefer logical properties" (`inline-size`, `max-inline-size`, `block-size`). Cambio mecánico, sin efecto visual en español.
+### L4 · LOW · Physical properties
+- `width`/`max-width`/`height` in `base.css:114-115`, `components.css:16`, `:573`, `:632`, etc.
+- Guide (css): "Prefer logical properties" (`inline-size`, `max-inline-size`, `block-size`). A mechanical change, with no visual effect in Spanish.
 
-### L5 · BAJA · Escala de texto del sistema operativo
+### L5 · LOW · Text scale of the operating system
 - `client/index.html:5`
-- Guía (respect-os-text-scale): `<meta name="text-scale" content="scale">`. Solo Chrome/Edge 146+, se ignora en el resto. La base ya está preparada: todo en `rem`, `clamp()` con mínimo y máximo en `rem` (máx./mín. ≤ 2,5), `@media` en `rem` y sin `font-size` en `html`.
+- Guide (respect-os-text-scale): `<meta name="text-scale" content="scale">`. Only Chrome/Edge 146+; ignored elsewhere. The base is already prepared: everything in `rem`, `clamp()` with minimum and maximum in `rem` (max/min ≤ 2.5), `@media` in `rem` and no `font-size` on `html`.
 
-## CSS moderno y mantenimiento
+## Modern CSS and maintenance
 
-### C1 · MEDIA · Reducción de movimiento global con `0.01ms !important`
+### C1 · MEDIUM · Global reduced motion with `0.01ms !important`
 - `client/src/styles/base.css:194-202`
-- Qué pasa: anula todas las animaciones y transiciones con `*`. Así también se paran los spinners (el usuario deja de ver que algo está pasando) y las transiciones de color de botones y campos, que no son movimiento.
-- Guía (motion): "DO NOT globally apply `animation-duration: 0.01ms;`… handle reduced motion on a case-by-case basis… Keep non-motion transitions (such as `color` or `background-color`)"; spinner: "Slow down the animation significantly rather than stopping it entirely".
-- Cambio propuesto: borrar el bloque `*` y poner la regla en cada componente:
+- What happens: it cancels every animation and transition with `*`. This also stops the spinners (the user no longer sees that something is happening) and the color transitions of buttons and fields, which are not motion.
+- Guide (motion): "DO NOT globally apply `animation-duration: 0.01ms;`… handle reduced motion on a case-by-case basis… Keep non-motion transitions (such as `color` or `background-color`)"; spinner: "Slow down the animation significantly rather than stopping it entirely".
+- Proposed change: delete the `*` block and put the rule in each component:
   ```css
   .spinner, .button[aria-busy='true']::before {
     animation: spin 0.8s linear infinite;
@@ -178,90 +178,92 @@ Solo después (no había equivalente antes):
   }
   .skeleton-line { @media (prefers-reduced-motion: no-preference) { animation: shimmer 1.4s ease-in-out infinite; } }
   ```
-  Mantener el bloque de `::view-transition-*` (`:204-208`), que es lo que recomienda la guía.
+  Keep the `::view-transition-*` block (`:204-208`), which is what the guide recommends.
 
-### C2 · MEDIA · `:hover` de los botones también en los desactivados
-- `client/src/styles/components.css:152-156` y `:189-193`
-- Qué pasa: un botón desactivado (o "Entrando…") cambia de fondo al pasar el ratón.
-- Guía (css, "Avoid overmatching"): `button:hover:not(:disabled)`.
-- Cambio propuesto: `.button:hover:not(:disabled, [aria-disabled='true']) { … }`.
+### C2 · MEDIUM · `:hover` of the buttons also on disabled ones
+- `client/src/styles/components.css:152-156` and `:189-193`
+- What happens: a disabled button (or "Entrando…") changes its background on mouse hover.
+- Guide (css, "Avoid overmatching"): `button:hover:not(:disabled)`.
+- Proposed change: `.button:hover:not(:disabled, [aria-disabled='true']) { … }`.
 
-### C3 · BAJA · Colores sueltos fuera de los tokens
-- `client/src/styles/components.css:607` (`#e7ebf0`), `:66`, `:71`, `:168`, `:170`, `:711` (`rgb(255 255 255 / …)`), `client/index.html:17` (`#2c5c8f` en el SVG)
-- Guía (css): "DO NOT specify nontrivial styling values inline" / usar tokens. Propuesta: `--color-skeleton-shine`, `--color-on-dark-hover`, `--color-on-dark-active`, `--color-on-dark-border` en `tokens.css`; en el logo, `fill="currentColor"` con `color: var(--color-steel)` en `.brand-mark`.
+### C3 · LOW · Loose colors outside the tokens
+- `client/src/styles/components.css:607` (`#e7ebf0`), `:66`, `:71`, `:168`, `:170`, `:711` (`rgb(255 255 255 / …)`), `client/index.html:17` (`#2c5c8f` in the SVG)
+- Guide (css): "DO NOT specify nontrivial styling values inline" / use tokens. Proposal: `--color-skeleton-shine`, `--color-on-dark-hover`, `--color-on-dark-active`, `--color-on-dark-border` in `tokens.css`; in the logo, `fill="currentColor"` with `color: var(--color-steel)` on `.brand-mark`.
 
-### C4 · BAJA · Reset global con `*` y capa `utilities` vacía
+### C4 · LOW · Global reset with `*` and an empty `utilities` layer
 - `client/src/styles/base.css:3-7`; `client/src/style.css:3`
-- Guía (css): "DO NOT use global resets (styles on `*`)… apply reset styles to specific element types". El `box-sizing` con `*` es inocuo aquí (no hay web components); se puede dejar, o limitarlo a `:where(*, *::before, *::after)`, que no cambia el comportamiento. Aparte: `.visually-hidden` y `.stack` son utilidades y podrían ir a `@layer utilities`, que está declarada pero vacía.
+- Guide (css): "DO NOT use global resets (styles on `*`)… apply reset styles to specific element types". The `box-sizing` on `*` is harmless here (there are no web components); it can stay, or be limited to `:where(*, *::before, *::after)`, which does not change the behavior. Separately: `.visually-hidden` and `.stack` are utilities and could go to `@layer utilities`, which is declared but empty.
 
-### C5 · BAJA · Estilos en línea en `/componentes`
+### C5 · LOW · Inline styles in `/componentes`
 - `client/src/views/components.ts:32-35`, `:46`, `:53`
-- Guía (html): "DON'T use inline styles for static design". Es una página de desarrollo, pero las vistas 2.5–2.7 van a copiar de ella: mejor una utilidad `.cluster { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }` en `@layer utilities`. El `style="--stack-space: …"` sí sigue la guía (pasar valores con propiedades personalizadas).
+- Guide (html): "DON'T use inline styles for static design". It is a development page, but views 2.5–2.7 will copy from it: better a `.cluster { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }` utility in `@layer utilities`. The `style="--stack-space: …"` does follow the guide (passing values through custom properties).
 
-### C6 · BAJA (opcional) · Modo oscuro
+### C6 · LOW (optional) · Dark mode
 - `client/src/styles/tokens.css:5` (`color-scheme: light`)
-- Guía (color): "Support light and dark color schemes". Es opcional para un prototipo; los tokens por capas lo dejarían en un bloque `@media (prefers-color-scheme: dark)`. No lo recomiendo antes de la entrega.
+- Guide (color): "Support light and dark color schemes". Optional for a prototype; the layered tokens would put it in one `@media (prefers-color-scheme: dark)` block. Not recommended before the hand-in.
 
-## Semántica HTML
+## HTML semantics
 
-### H1 · BAJA (para la 2.5) · Elemento `<search>`
-- Guía (html): "use `<search>` to enclose search and filtering mechanisms". El formulario de búsqueda y los filtros de la 2.5 deberían ir dentro de `<search>`.
+### H1 · LOW (for 2.5) · `<search>` element
+- Guide (html): "use `<search>` to enclose search and filtering mechanisms". The search form and the filters of 2.5 should go inside `<search>`.
 
-### H2 · BAJA · Orden del contenido en la tarjeta
+### H2 · LOW · Order of the content in the card
 - `client/src/ui.ts:87-92`
-- El chip de estado y el código BDNS van antes del título. Al saltar por encabezados, el lector de pantalla cae en el título y no oye el estado. Guía (card): el encabezado lleva el enlace y, si hay insignia, la región es un `<header>`. Propuesta: `<header>` con el `<h3>` primero y el chip después (se puede seguir mostrando arriba con `grid-template-areas`, porque el chip no es enfocable).
+- The status chip and the BDNS code come before the title. When jumping by headings, the screen reader lands on the title and does not hear the status. Guide (card): the heading holds the link and, if there is a badge, the region is a `<header>`. Proposal: a `<header>` with the `<h3>` first and the chip after it (it can still be shown on top with `grid-template-areas`, because the chip is not focusable).
 
-## Rendimiento
+## Performance
 
-Nada que cambiar: no hay imágenes LCP, fuentes web ni scripts de terceros; `index.html` carga un único módulo. Cachear vistas con `content-visibility: hidden` (faster-spa-view-transitions) no conviene: las rutas son dinámicas (`/grants/:code`) y la guía lo desaconseja sin una estrategia de expulsión. `content-visibility: auto` en listas tampoco hace falta con 50 resultados como máximo.
+Nothing to change: there are no LCP images, web fonts or third-party scripts; `index.html` loads a single module. Caching views with `content-visibility: hidden` (faster-spa-view-transitions) does not fit: the routes are dynamic (`/grants/:code`) and the guide advises against it without an eviction strategy. `content-visibility: auto` on lists is not needed either, with 50 results at most.
 
 ## View Transitions
 
-### V1 · BAJA · Animaciones paradas dentro de la transición
+### V1 · LOW · Animations paused inside the transition
 - `client/src/router.ts:84-90`
-- Guía (same-document-transitions): "DO NOT transition elements with active animations… any animations will appear to be paused". Si la vista nueva empieza con el spinner o el *skeleton*, se verán congelados unos 200 ms. Es aceptable; si molesta, dibujar el "Cargando…" sin animación durante la transición o empezar la animación con un pequeño `animation-delay`.
+- Guide (same-document-transitions): "DO NOT transition elements with active animations… any animations will appear to be paused". If the new view starts with the spinner or the *skeleton*, they will look frozen for about 200 ms. Acceptable; if it bothers, draw "Cargando…" without animation during the transition, or start the animation with a small `animation-delay`.
 
-(Lo demás de las View Transitions ya cumple, ver abajo.)
+(The rest of the View Transitions already complies, see below.)
 
-## Ya sigue las prácticas actuales
-- Capas en cascada declaradas en orden al principio (`style.css:3`) y tokens en `:root`; sin BEM para pelear especificidad.
-- `:user-invalid` / `:user-valid` (no `:invalid`), `:has()` para mostrar el error y ocultar la pista, y el error enlazado en `aria-describedby` solo mientras hay error (no desde el HTML). Al enviar con errores, el foco va al primer campo mal; el botón de enviar no se desactiva hasta que se envía.
-- Formularios: `<form>`, `<label for>`, `type="email"`, `required`, `autocomplete` de contraseña correcto, nombre en un solo campo, pegar contraseñas permitido, textos de botón claros ("Entrar", "Crear cuenta").
-- `lang="es"`, `viewport` sin bloquear el zoom, `<title>` por página con el nombre del sitio al final, un `<main>`, `<nav aria-label>`, enlace para saltar al contenido con destino `tabindex="-1"`, `aria-current="page"`, SVG decorativos con `aria-hidden`, logo con nombre que incluye el texto visible.
-- Tarjeta con enlace estirado en el título (`::after`, un solo punto de tabulación) y foco dibujado en la tarjeta con `:has()`; `<article>` como raíz; recorte del extracto con el trío `-webkit-line-clamp` + `line-clamp`.
-- Tipografía fluida con `clamp(rem + vw)` y máximo ≤ 2,5 × mínimo; `text-wrap: balance`/`pretty`; `100dvh`; `@media` con sintaxis de rango en `rem`; `gap` en flex/grid; `rotate`/`translate` individuales en animaciones; `color-mix()` en `srgb` (no en `oklch`).
-- Objetivos táctiles de 44 px (36 px el pequeño, por encima de 24 px); contraste AA documentado; borde de campos a 3,6:1 (WCAG 1.4.11).
-- View Transitions: detección de `startViewTransition`, sin animación en la primera carga ni con `prefers-reduced-motion`, `::view-transition-*` con `animation: none` en `reduce`, `view-transition-name` único (`page`) y solo en `<main>`, animación de `opacity` + `translate`, y el foco se mueve al contenedor de la página nueva (`tabindex="-1"`) cuando termina la actualización del DOM, como pide la guía.
+## Already follows current practice
+- Cascade layers declared in order at the start (`style.css:3`) and tokens on `:root`; no BEM to fight specificity.
+- `:user-invalid` / `:user-valid` (not `:invalid`), `:has()` to show the error and hide the hint, and the error linked in `aria-describedby` only while there is an error (not from the HTML). On submit with errors, the focus goes to the first wrong field; the submit button is not disabled until it is submitted.
+- Forms: `<form>`, `<label for>`, `type="email"`, `required`, correct password `autocomplete`, the name in a single field, pasting passwords allowed, clear button texts ("Entrar", "Crear cuenta").
+- `lang="es"`, `viewport` without blocking zoom, a `<title>` per page with the site name at the end, one `<main>`, `<nav aria-label>`, skip link with a `tabindex="-1"` target, `aria-current="page"`, decorative SVGs with `aria-hidden`, a logo whose name includes the visible text.
+- Card with a stretched link on the title (`::after`, a single tab stop) and the focus drawn on the card with `:has()`; `<article>` as root; the snippet clamped with the `-webkit-line-clamp` + `line-clamp` trio.
+- Fluid type with `clamp(rem + vw)` and maximum ≤ 2.5 × minimum; `text-wrap: balance`/`pretty`; `100dvh`; `@media` with range syntax in `rem`; `gap` in flex/grid; individual `rotate`/`translate` in animations; `color-mix()` in `srgb` (not in `oklch`).
+- Touch targets of 44 px (36 px the small one, above 24 px); AA contrast documented; field border at 3.6:1 (WCAG 1.4.11).
+- View Transitions: detection of `startViewTransition`, no animation on first load or with `prefers-reduced-motion`, `::view-transition-*` with `animation: none` under `reduce`, a single `view-transition-name` (`page`) only on `<main>`, an `opacity` + `translate` animation, and the focus moves to the new page's container (`tabindex="-1"`) when the DOM update ends, as the guide asks.
 
-## Auditoría con axe-core (tarea 4.1, 24 nov)
+## axe-core audit (task 4.1, 24 Nov)
 
-`axe-core` 4.14.1 instalado por npm como dependencia de desarrollo del cliente (versión exacta), con las reglas de WCAG 2.0, 2.1 y 2.2 A/AA y las *best practices* de axe.
+`axe-core` 4.14.1 installed with npm as a development dependency of the client (exact version), with the WCAG 2.0, 2.1 and 2.2 A/AA rules and axe's *best practices*.
 
-### En los tests (Vitest + jsdom)
+### In the tests (Vitest + jsdom)
 
-`client/tests/a11y.test.ts` abre cada página de la app real (la cabecera, el menú y el pie de `index.html`, y las rutas de `main.ts`) con una API falsa, y falla si axe encuentra alguna violación en el documento entero:
+`client/tests/a11y.test.ts` opens every page of the real app (the header, menu and footer of `index.html`, and the routes of `main.ts`) with a fake API, and fails if axe finds any violation in the whole document:
 
-| Página | Estados |
+| Page | States |
 | --- | --- |
-| Búsqueda | sin buscar; con 3 resultados (abierta, sin fecha, cerrada) y los filtros abiertos; sin resultados; servicio caído |
-| Detalle | con resumen IA, sin sesión; con sesión, una respuesta del asistente y sus fragmentos desplegados; anulada; "Convocatoria no encontrada" |
-| Mis ayudas | con guardadas, próximos plazos, alertas y novedades; sin nada guardado |
-| Entrar y Crear cuenta | vacíos, y tras enviarlos vacíos (con los errores de cada campo) |
+| Home and search | before searching; with 3 results (open, no date, closed) and the filters open; no results; service down; no clear results and its approximate results; results with "y 2 más" |
+| Home, logged in (added 29 Nov) | "Convocatorias para ti" with the State-only note; empty profile; nothing clear for the profile |
+| Detail | with the AI summary, logged out; logged in, with an assistant answer and its fragments open; on a server without an LLM (`LLM_PROVIDER=none`, added 1 Dec); with the other grants of the same call; cancelled; "Convocatoria no encontrada" |
+| Mis ayudas | with saved grants, upcoming deadlines, alerts and new matches; with nothing saved |
+| Mi perfil (added 29 Nov) | before and after saving |
+| Login and sign-up | empty, and after submitting them empty (with each field's errors) |
 | 404 | "Página no encontrada" |
 
-Un test de control mete un campo sin etiqueta y una imagen sin `alt` y comprueba que axe los detecta, para que la auditoría no pueda pasar en vacío por un fallo de montaje. **Resultado: 0 violaciones**; no ha hecho falta cambiar el cliente.
+A control test adds a field without a label and an image without `alt` and checks that axe finds them, so the audit cannot pass vacuously because of a mounting failure. **Result: 0 violations**; the client did not need any change on 24 Nov, and the pages added later pass too.
 
-jsdom no maqueta ni pinta la página, así que el contraste (`color-contrast`) se desactiva en estos tests y se comprueba en un navegador real.
+jsdom does not lay out or paint the page, so contrast (`color-contrast`) is turned off in these tests and checked in a real browser.
 
-### En Chrome, con datos reales
+### In Chrome, with real data
 
-Con `npm run dev` (Vite reenvía `/api` al gateway de Docker), axe-core se carga en la página desde `/node_modules/axe-core/axe.min.js`, servido por Vite (sin CDN), y se ejecuta con todas las reglas, contraste incluido, en: búsqueda (sin buscar, con resultados y con los filtros abiertos), detalle de 936969 (con resumen y con una respuesta real del asistente de qwen3:8b), 940328 (anulada), `/grants/1`, Mis ayudas (una guardada, una alerta y 20 novedades), Entrar y Crear cuenta (vacíos y con errores) y la 404. **0 violaciones; 0 textos con contraste "por revisar"**; entre 11 y 119 textos con el contraste comprobado en cada página. Usuario de prueba borrado.
+With `npm run dev` (Vite forwards `/api` to the Docker gateway), axe-core is loaded into the page from `/node_modules/axe-core/axe.min.js`, served by Vite (no CDN), and run with every rule, contrast included, on: search (before searching, with results and with the filters open), the detail of 936969 (with its summary and a real answer of the assistant from qwen3:8b), 940328 (cancelled), `/grants/1`, Mis ayudas (one saved grant, one alert and 20 new matches), login and sign-up (empty and with errors) and the 404. **0 violations; 0 texts with contrast "to review"**; between 11 and 119 texts with their contrast checked on each page. The test user was deleted afterwards. The pages added on 29 Nov (Mi perfil and the recommendations) were checked in jsdom and their contrast computed by hand, not with axe in Chrome.
 
-Para repetirlo: abrir `http://localhost:5173`, y en la consola de DevTools:
+To repeat it: open `http://localhost:5173`, and in the DevTools console:
 
 ```js
-await import('/node_modules/axe-core/axe.min.js'); // define window.axe
+await import('/node_modules/axe-core/axe.min.js'); // defines window.axe
 (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })).violations
 ```
 
-axe detecta automáticamente una parte de los problemas (en torno a un tercio de los criterios de WCAG). El resto (orden del foco, anuncios de los lectores de pantalla, zoom al 200 %, 320 px) se revisó a mano en la 2.8, la 3.3 y la 3.5.
+axe finds automatically a part of the problems (around a third of the WCAG criteria). The rest (focus order, screen reader announcements, 200 % zoom, 320 px) was reviewed by hand in tasks 2.8, 3.3 and 3.5.

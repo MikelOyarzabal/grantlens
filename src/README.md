@@ -55,7 +55,7 @@ All the commands in this file are run from this `src/` folder.
 
 ![Grant detail with its AI summary](../docs/screenshots/readme/detail.png)
 
-**Assistant "¿Cumplo los requisitos?"** For logged-in users: ask a question about one call and get an answer, streamed as it is written, built only from the most relevant fragments of its official text (RAG). The answer cites those fragments, which can be opened, and never says whether you qualify.
+**Assistant "¿Cumplo los requisitos?"** For logged-in users: ask a question about one call and get an answer, streamed as it is written, built only from the most relevant fragments of its official text (RAG). The answer cites those fragments, which can be opened, and never says whether you qualify. It needs an LLM (see [Without a GPU](#without-a-gpu-sin-gpu)); without one, its panel says it is not active.
 
 ![The assistant answering a question about a grant](../docs/screenshots/readme/assistant.png)
 
@@ -158,13 +158,13 @@ Set your own `JWT_SECRET` in `.env` (the services refuse to start without one, a
 $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
 ```
 
-The example starts with `LLM_PROVIDER=none`, which works on any computer: the stored AI summaries are shown and the assistant says it is not active. To use the assistant, change only `LLM_PROVIDER` to `ollama` or `gemini` (see [AI summaries and the assistant](#ai-summaries-and-the-assistant-llm)); `LLM_MODEL` can stay empty. Then start everything:
+The example starts with `LLM_PROVIDER=none`, which works on any computer: the AI summaries already stored (for example those of the [demo data](#demo-data-start-in-minutes-without-the-bdns)) are shown, and the assistant says it is not active. To use the assistant, change only `LLM_PROVIDER` to `ollama` or `gemini` (see [AI summaries and the assistant](#ai-summaries-and-the-assistant-llm)); `LLM_MODEL` can stay empty. Then start everything:
 
 ```powershell
 docker compose up -d --build
 ```
 
-or, with the local LLM on an NVIDIA GPU:
+or, with the local LLM on an NVIDIA GPU (and `LLM_PROVIDER=ollama` in `.env`):
 
 ```powershell
 docker compose --profile ollama up -d --build
@@ -270,6 +270,7 @@ Docker Compose reads them from `src/.env` (copy [`.env.example`](.env.example), 
 | `EMBEDDING_MODEL` | search-service, worker | `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` | Changing it re-embeds every grant on the next load |
 | `SEARCH_MIN_SCORE`, `MATCH_MIN_SCORE`, `RECOMMEND_MIN_SCORE` | search-service | `0.47`, `0.55`, `0.55` | Minimum scores of the search, the alerts and the recommendations ([docs/search-eval.md](../docs/search-eval.md)) |
 | `QUERY_REWRITE` | search-service | `false` | Query rewriting with the LLM: evaluated and not adopted |
+| `QUERY_REWRITE_BELOW` | search-service | `0.60` | With `QUERY_REWRITE=true`, only searches whose best score is below this are rewritten |
 | `LLM_PROVIDER` | search-service, worker | `none` in the example | `ollama`, `gemini`, `anthropic` or `none` ([below](#ai-summaries-and-the-assistant-llm)) |
 | `LLM_MODEL` | search-service, worker | empty = the provider's default | Model name. A name of another provider (e.g. `qwen3:8b` with `gemini`) is ignored with a warning in the log, and the default is used |
 | `OLLAMA_URL`, `OLLAMA_KEEP_ALIVE` | search-service, worker | `http://ollama:11434`, `1h` | Only with `ollama` |

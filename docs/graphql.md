@@ -45,7 +45,8 @@ type SearchResponse { query: String!  results: [SearchResult!]!  minScore: Float
 type SearchResult   { bdnsCode title issuingBody region deadline status score snippet hasSummary variantCount }
 type Grant          { bdnsCode title issuingBody region beneficiaryTypes budgetEur openDate deadline deadlineText
                       status sourceUrl boeId purpose regulatoryBases regulatoryBasesUrl applicationUrl extract
-                      textSource aiSummary aiSummaryModel aiSummaryAt updatedAt variants: [GrantVariant!]! }
+                      textSource aiSummary aiSummaryModel aiSummaryAt updatedAt assistantEnabled
+                      variants: [GrantVariant!]! }
 type GrantVariant   { bdnsCode title deadline status }
 
 enum Region { ESPANA ANDALUCIA ARAGON ASTURIAS CANARIAS CANTABRIA CASTILLA_Y_LEON CASTILLA_LA_MANCHA

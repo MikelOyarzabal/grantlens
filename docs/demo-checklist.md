@@ -119,11 +119,10 @@ Then open "Fragmentos de la convocatoria usados" to show where the answer comes 
 
 ## After the demo: hand-in
 
-- [ ] Confirm the date with the teacher (Tuesday 15 or Wednesday 16 Dec, see PLAN.md section 9).
+- [ ] Hand in by Tuesday 15 Dec 2026 (date confirmed).
 - [ ] **Make the repository public** (GitHub → Settings → General → Danger Zone → Change visibility)
-      or invite the teacher, and update the line "The repository is private during the course" in
-      the README.
+      or invite the teacher.
 - [ ] Before making it public, check the history has no secrets: `.env` was never committed
-      (`git log --all -- .env` must print nothing).
+      (`git log --all -- .env src/.env` must print nothing).
 - [ ] Check that the README renders well on GitHub, the diagram included, and that the clone URL in
       it works for someone without access to the private repository.

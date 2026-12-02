@@ -2,7 +2,11 @@
 
 > Since 1 Dec 2026 all the code is under `src/`: file paths in this document are relative to `src/`, and the commands are run from `src/`.
 
-Task 1.8 (2026-11-18). To be repeated in task 4.2.
+Task 1.8 (2026-11-18), repeated in task 4.2 (24 Nov, see below).
+
+**Summary of the final figures:** P@5 75 % and Hit@5 8 of 8 on the 8 test queries with relevant data
+(24 Nov); minimum score 0.47 for the best result of a search and 0.55 for alerts and recommendations.
+All the figures for the presentation: [final-figures.md](final-figures.md).
 
 ## Method
 
@@ -466,3 +470,10 @@ search about sport shows the sport line; the others are one click away in the de
   Barlovento, relevant) moves up from 9 to 7.
 - Alerts, checked through `/internal/match` in Docker: of the Oviedo group (3 still open) only 940677
   is reported.
+
+**Change of 29 Nov (migration `010_variant_key_extracto.sql`).** The normalized title now drops a leading
+"Extracto", "Extracto de la/del/de los/de las/de", so "Extracto de la Orden…" and "Orden…" of the same call
+fall in the same group (944168 and 944395). On the data of that day: from 12 to **13 groups** (34 to **36
+grants**). `search_eval.py` before and after the migration gave **identical output** (empty `diff`): none of
+the 10 queries changes. 944661 stays apart: it is another record of the same series ("Advertidos errores en
+Extracto de la Orden…") with an extract of its own, so the "same text" rule does not join it.

@@ -44,7 +44,9 @@ answered "Tu edad y lugar de residencia cumplen con estos requisitos", the verdi
 Repeating the rules after the question (v3) fixed it.
 
 Timing (v3, model already loaded): first piece of text after 0.2–2.2 s, whole answer in 0.8–6.7 s.
-The first question after Ollama starts takes about 10 s more: the model is loaded into the GPU.
+On that day the first question after Ollama started took about 10 s more, while the model was loaded
+into the GPU. Since the warm-up added to search-service the same day (it loads the model and answers one
+token when it starts), the first question takes about 1.5 s (19.6 s before, same question).
 
 ## Notes
 
