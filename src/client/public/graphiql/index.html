@@ -21,7 +21,7 @@
 # Examples and the schema: docs/graphql.md. Press Ctrl+Enter to run.
 
 query Search {
-  searchGrants(q: "ayudas para el comedor escolar y los libros de texto de mis hijos", limit: 5) {
+  searchGrants(q: "ayudas al emprendimiento juvenil en Andalucía", limit: 5) {
     minScore
     approximateAvailable
     results { bdnsCode title region deadline status score variantCount }
@@ -29,7 +29,7 @@ query Search {
 }
 
 query Detail {
-  grant(bdnsCode: "936415") {
+  grant(bdnsCode: "937990") {
     title issuingBody deadline status aiSummary sourceUrl
     variants { bdnsCode title }
   }

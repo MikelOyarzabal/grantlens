@@ -87,6 +87,16 @@ without the filter: the first answer ended with "…del alumno/a [5]. La convoca
 ended with "No se especifica si la persona cumple estos requisitos.". That other wording is not removed:
 it is not the fixed sentence and does not contradict the answer, it only declines the verdict.
 
+## Known limitation: an answer the text has, in a fragment not retrieved (938979)
+
+To "¿Hasta qué edad se puede pedir?" on 938979 (Plan Soria youth housing) the assistant answers
+"La convocatoria no lo especifica." (3 of 3 times on 3 Dec), but the text says "Ser mayor de edad, menor
+de 40 años el día de la presentación de la solicitud". **It is retrieval, not the model:** the requirement
+is in fragment 5 of 12, which ranks 7th for this question (similarity 0.207, the 6th is 0.230), so it is
+not among the 6 the LLM gets; none of those 6 mentions an age, and the answer is right for what it read.
+Not fixed: the requirements are a list, and a short question like this one is closer to other parts of
+the text. Not used in the demo (`docs/demo-checklist.md`).
+
 ## Notes
 
 - **"Pymes y autónomos" for Aspe (question 4).** The extract only names individuals as

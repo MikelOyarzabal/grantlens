@@ -60,9 +60,8 @@ For the rehearsal on 12–13 Dec 2026 and the demo itself. Commands are for Powe
       1. <http://localhost:8080>, **logged in** with the demo account, on the home page ("Convocatorias
          para ti" visible);
       2. <http://localhost:8080/api/docs>;
-      3. <http://localhost:8080/graphiql/> with **the query already written**: replace the default
-         `query Detail` code `936415` (closed) with `937990`, run it once with Ctrl+Enter, and leave the
-         result on screen.
+      3. <http://localhost:8080/graphiql/>: the default `query Detail` already asks for `937990`. Put
+         the cursor inside it, run it once with Ctrl+Enter, and leave the result on screen.
 - [ ] Do the search and the assistant question of the script once as a warm-up (the first real answer
       is slower), then go back to the home page and remove 937990 from Mis ayudas if it was saved.
 
@@ -108,7 +107,7 @@ One question, on 937990 (the grant of the script), asked three times through the
 ## Demo script (about 4 minutes)
 
 Before starting: the three tabs of "15 minutes before" (app logged in on the home page, `/api/docs`,
-GraphiQL with the query written), the alert already created with its new matches, and 940178 saved.
+GraphiQL with the query run), the alert already created with its new matches, and 940178 saved.
 
 | # | Time | What to do and say |
 | --- | --- | --- |
