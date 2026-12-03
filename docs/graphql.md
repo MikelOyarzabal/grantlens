@@ -82,7 +82,7 @@ curl (Git Bash, Linux, macOS):
 
 ```bash
 curl -s http://localhost:8080/api/graphql -H 'Content-Type: application/json' \
-  -d '{"query":"{ grant(bdnsCode: \"936415\") { title deadline status aiSummary variants { bdnsCode title } } }"}'
+  -d '{"query":"{ grant(bdnsCode: \"937990\") { title deadline status aiSummary variants { bdnsCode title } } }"}'
 ```
 
 With variables and filters:
