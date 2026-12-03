@@ -30,9 +30,11 @@ from common.llm.prompts import (
     SUMMARY_SYSTEM,
     GrantText,
     StreamCleaner,
+    TrailingNotSpecifiedFilter,
     answer_user_message,
     clean_rewrite,
     clean_summary,
+    drop_trailing_not_specified,
     rewrite_user_message,
     strip_reasoning,
     summary_user_message,
@@ -134,15 +136,19 @@ class LLMProvider(ABC):
     def answer(self, question: str, chunks: list[str], title: str | None = None) -> str:
         """Assistant (task 3.5): the answer to a question about a grant, from its fragments."""
         text = self.complete(ANSWER_SYSTEM, answer_user_message(question, chunks, title), max_tokens=600).text
-        return strip_reasoning(text).strip()
+        return drop_trailing_not_specified(strip_reasoning(text).strip())
 
     def stream_answer(self, question: str, chunks: list[str], title: str | None = None) -> Iterator[str]:
-        """The same answer, in pieces, without any reasoning the model may write first."""
+        """The same answer, in pieces, without any reasoning the model may write first, nor a
+        closing "La convocatoria no lo especifica." after cited fragments (as answer())."""
         cleaner = StreamCleaner()
+        tail = TrailingNotSpecifiedFilter()
         for piece in self.stream(ANSWER_SYSTEM, answer_user_message(question, chunks, title), max_tokens=600):
-            if text := cleaner.feed(piece):
+            if text := tail.feed(cleaner.feed(piece)):
                 yield text
-        if rest := cleaner.finish():
+        if text := tail.feed(cleaner.finish()):
+            yield text
+        if rest := tail.finish().rstrip():
             yield rest
 
     def rewrite_query(self, query: str) -> str | None:

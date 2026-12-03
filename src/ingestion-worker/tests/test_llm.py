@@ -13,10 +13,13 @@ from common.llm.ollama import OllamaProvider
 from common.llm.prompts import (
     ANSWER_SYSTEM,
     MAX_TEXT_CHARS,
+    NOT_SPECIFIED,
     GrantText,
     MalformedSummary,
+    TrailingNotSpecifiedFilter,
     clean_summary,
     cut_text,
+    drop_trailing_not_specified,
     summary_user_message,
 )
 from common.llm.provider import (
@@ -399,3 +402,53 @@ def test_a_timeout_gives_the_provider_a_short_http_client():
     quick = provider_from_env({"LLM_PROVIDER": "ollama"}, timeout=3)
     assert quick.http.timeout.read == 3 and quick.http.timeout.connect == 1
     assert provider_from_env({"LLM_PROVIDER": "ollama"}).http.timeout.read == 600  # summaries: unchanged
+
+
+# --- A closing "La convocatoria no lo especifica." after cited fragments (demo rehearsal, 3 Dec) ---
+
+CITED = "Pueden pedirla los padres o tutores [1]. Hay que presentar las facturas [2]."
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (f"{CITED} {NOT_SPECIFIED}", CITED),  # the contradiction: cut
+        (CITED + "\n\n" + NOT_SPECIFIED + "  ", CITED),
+        (NOT_SPECIFIED, NOT_SPECIFIED),  # the whole answer: it stands
+        (f"{NOT_SPECIFIED} [3] habla de otra cosa.", f"{NOT_SPECIFIED} [3] habla de otra cosa."),  # at the start
+        (f"No hay datos sobre eso. {NOT_SPECIFIED}", f"No hay datos sobre eso. {NOT_SPECIFIED}"),  # no citation
+        (f"{CITED} El plazo no lo especifica.", f"{CITED} El plazo no lo especifica."),  # other wording
+        (CITED, CITED),
+    ],
+)
+def test_drop_trailing_not_specified(answer, expected):
+    assert drop_trailing_not_specified(answer) == expected
+
+
+def stream_through(pieces):
+    tail = TrailingNotSpecifiedFilter()
+    out = [tail.feed(p) for p in pieces]
+    return "".join(out), "".join(out) + tail.finish()
+
+
+@pytest.mark.parametrize("size", [1, 2, 3, 7, 40, 1000])
+def test_the_stream_filter_gives_the_same_text_as_the_whole_answer(size):
+    for answer in (
+        f"{CITED} {NOT_SPECIFIED}",
+        NOT_SPECIFIED,
+        f"{NOT_SPECIFIED} [3] dice algo.",
+        CITED,
+        f"{CITED} La convocatoria no lo especifica todo, pero sí [3].",
+    ):
+        pieces = [answer[i : i + size] for i in range(0, len(answer), size)]
+        shown, final = stream_through(pieces)
+        assert final.rstrip() == drop_trailing_not_specified(answer)
+        assert len(shown) >= len(final.rstrip()) - len(NOT_SPECIFIED) - 1  # only the sentence is held back
+
+
+def test_the_stream_filter_does_not_hold_back_ordinary_text():
+    tail = TrailingNotSpecifiedFilter()
+    assert tail.feed("Hay que presentar [1]") == "Hay que presentar [1]"
+    assert tail.feed(". La ") == "."  # " La " could start the sentence
+    assert tail.feed("cuantía es 2.000 € [2].") == " La cuantía es 2.000 € [2]."
+    assert tail.finish() == ""

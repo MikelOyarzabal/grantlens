@@ -480,7 +480,7 @@ Open <http://localhost:5173>. Vite reloads the page on every change and forwards
 
 ## Tests
 
-580 automated tests (client 146, gateway 49, users-service 79, search-service 135, ingestion-worker 171). The Node tests use `fastify.inject()` (no server, no network) and the Python tests use FastAPI's `TestClient`, an in-memory Qdrant and real BDNS responses saved as fixtures. None needs Docker running.
+597 automated tests (client 146, gateway 49, users-service 79, search-service 138, ingestion-worker 185). The Node tests use `fastify.inject()` (no server, no network) and the Python tests use FastAPI's `TestClient`, an in-memory Qdrant and real BDNS responses saved as fixtures. None needs Docker running.
 
 | Part | Framework | Command (from `src/`) |
 | --- | --- | --- |

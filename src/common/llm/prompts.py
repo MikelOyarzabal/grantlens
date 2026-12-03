@@ -175,6 +175,61 @@ def answer_user_message(question: str, chunks: list[str], title: str | None = No
     )
 
 
+_CITATION = re.compile(r"\[\d+\]")
+
+
+def drop_trailing_not_specified(answer: str) -> str:
+    """Remove a closing "La convocatoria no lo especifica." from an answer that cites fragments.
+
+    The prompt allows that sentence only when no fragment answers, and then at the start. qwen3:8b
+    sometimes lists the requirements with their citations and still ends with it (936415, "¿Cumplo
+    los requisitos?", demo rehearsal of 3 Dec), which contradicts the answer. The prompt is not
+    changed: the evaluated answers stay as they are, and this only cuts that last sentence."""
+    text = answer.rstrip()
+    if not text.endswith(NOT_SPECIFIED):
+        return answer
+    before = text[: -len(NOT_SPECIFIED)].rstrip()
+    if not _CITATION.search(before):
+        return answer  # the whole answer is "no lo especifica" (with or without more): it stands
+    return before
+
+
+class TrailingNotSpecifiedFilter:
+    """drop_trailing_not_specified for a streamed answer. Text that could be the start of the
+    sentence is held back until the next piece shows it is not the end of the answer; everything
+    else passes through at once."""
+
+    def __init__(self) -> None:
+        self._sent = ""  # text already passed on, to know whether it cites a fragment
+        self._held = ""
+
+    def feed(self, piece: str) -> str:
+        text = self._held + piece
+        cut = self._hold_from(text)
+        self._held = text[cut:]
+        out = text[:cut]
+        self._sent += out
+        return out
+
+    def finish(self) -> str:
+        held, self._held = self._held, ""
+        if held.strip() == NOT_SPECIFIED and _CITATION.search(self._sent):
+            return ""
+        return held
+
+    @staticmethod
+    def _hold_from(text: str) -> int:
+        """Where the held-back tail starts: the earliest point from which the rest (whitespace
+        included) could still be, or already is, the whole sentence at the end of the answer."""
+        for i in range(len(text)):
+            if i and not text[i - 1].isspace() and not text[i].isspace():
+                continue  # the sentence starts a word
+            tail = text[i:].lstrip()
+            if tail and NOT_SPECIFIED.startswith(tail):
+                return i
+        return len(text)
+
+
 class StreamCleaner:
     """Removes reasoning from a streamed answer, piece by piece (like strip_reasoning does with a
     whole one): a <think>…</think> block, or a stray "</think>" at the start, which qwen3:8b

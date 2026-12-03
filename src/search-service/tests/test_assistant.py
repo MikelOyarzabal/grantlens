@@ -200,3 +200,40 @@ def test_warm_up_gives_up_quietly_and_skips_api_providers(monkeypatch):
 
     monkeypatch.setattr(assistant, "get_llm", lambda: None)  # LLM_PROVIDER=none
     assert warm_up_llm(attempts=3, wait=0) is False
+
+
+# Demo rehearsal, 3 Dec (936415, "¿Cumplo los requisitos?"): the requirements with citations, then a
+# closing "La convocatoria no lo especifica." that contradicts them. It is cut, also when streamed.
+REHEARSAL = (
+    "</think>\n\n",
+    "Pueden pedirla los padres, madres o tutores legales de alumnos del centro [1]. ",
+    "Hay que presentar la solicitud, el DNI y las facturas [2][3]. La conv",
+    "ocatoria no lo especifica.",
+)
+REHEARSAL_ANSWER = (
+    "Pueden pedirla los padres, madres o tutores legales de alumnos del centro [1]. "
+    "Hay que presentar la solicitud, el DNI y las facturas [2][3]."
+)
+
+
+@pytest.mark.parametrize("stream", ["false", "true"])
+def test_a_closing_not_specified_after_citations_is_removed(client, stream):
+    http, llm = client
+    llm.pieces = REHEARSAL
+    res = ask(http, question="¿Cumplo los requisitos?", stream=stream)
+    if stream == "false":
+        assert res.json()["answer"] == REHEARSAL_ANSWER
+        return
+    events = [json.loads(line) for line in res.text.splitlines()]
+    deltas = "".join(e["text"] for e in events if e["type"] == "delta")
+    assert NOT_SPECIFIED not in deltas  # never shown, not even for a moment
+    assert deltas.strip() == REHEARSAL_ANSWER
+    assert events[-1] == {"type": "done", "answer": REHEARSAL_ANSWER}
+
+
+def test_an_answer_that_only_says_not_specified_keeps_it(client):
+    http, llm = client
+    llm.pieces = ("La convocatoria no lo especifica.",)
+    assert ask(http).json()["answer"] == NOT_SPECIFIED
+    events = [json.loads(line) for line in ask(http, stream="true").text.splitlines()]
+    assert events[-1]["answer"] == NOT_SPECIFIED

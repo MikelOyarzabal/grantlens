@@ -20,15 +20,15 @@ Before the demo, repeat the data queries of the last section after the final exp
 
 ## Tests
 
-**580 automated tests, all passing on 1 Dec 2026** (after moving the code to `src/` and the changes to run without a GPU).
+**597 automated tests, all passing on 3 Dec 2026** (after moving the code to `src/`, the changes to run without a GPU and the assistant fix of 3 Dec).
 
 | Part | Framework | Tests |
 | --- | --- | --- |
 | Web client (includes the axe-core audit of every view) | Vitest + jsdom | 146 |
 | Gateway | Vitest + `fastify.inject()` | 49 |
 | users-service | Vitest + `fastify.inject()` | 79 |
-| search-service | pytest | 135 |
-| ingestion-worker (also `common/` and the LLM adapter) | pytest | 171 |
+| search-service | pytest | 138 |
+| ingestion-worker (also `common/` and the LLM adapter) | pytest | 185 |
 
 Also: `tsc` without errors, `ruff check` and `ruff format --check` clean, **0 axe-core violations** (WCAG 2.2 A/AA
 and best practices) in jsdom and in Chrome, contrast included (docs/frontend-review.md).
@@ -76,6 +76,9 @@ in the text and one asking for a verdict. Checked by hand against the official t
 | --- | --- |
 | v1 | 5 of 9 |
 | **v3 (current)** | **9 of 9** |
+| v3 + closing sentence removed (3 Dec), the 9 plus the demo question on 936415 | **10 of 10** |
+
+Re-run of 3 Dec: first piece of text after 0.7–1.4 s, whole answer in 1.2–4.0 s.
 
 ## Measured times
 

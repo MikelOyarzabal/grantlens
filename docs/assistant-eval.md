@@ -48,6 +48,45 @@ On that day the first question after Ollama started took about 10 s more, while 
 into the GPU. Since the warm-up added to search-service the same day (it loads the model and answers one
 token when it starts), the first question takes about 1.5 s (19.6 s before, same question).
 
+## Re-run of 3 Dec: closing "La convocatoria no lo especifica." removed
+
+**Found in the demo rehearsal.** To "¿Cumplo los requisitos?" on 936415 (books and school material,
+Remolinos), the assistant listed the requirements with their citations and then ended with
+"La convocatoria no lo especifica.", which contradicts what it had just said. The rules allow that
+sentence only when no fragment answers, and at the start of the answer.
+
+**Fix, without changing the prompt** (`common/llm/prompts.py`): if an answer cites at least one
+fragment ([n]) and ends with exactly that sentence, the sentence is removed
+(`drop_trailing_not_specified`). Also when streamed: `TrailingNotSpecifiedFilter` holds back only text
+that could be the start of the sentence, until the next piece shows it is not the end, so it never
+appears on screen even for a moment. An answer that is only that sentence, or starts with it, does not
+change. Tests: the case of 936415, whole and in pieces of 1 to 1,000 characters.
+
+**The 9 questions above plus this one**, again through the gateway with `stream=true`, `qwen3:8b` on the
+RTX 4060 (Ollama in Docker, 100 % GPU), the same prompt (v3) and data of 3 Dec:
+
+| # | Question | Answer (3 Dec) |
+| --- | --- | --- |
+| 1 | 936969 · ¿Pueden pedirla los estudiantes de máster? | "…dirigidas a estudiantes de titulaciones oficiales de GRADO o MÁSTER (oficial o propio)… [2]." ✔ |
+| 2 | 936969 · ¿Cuánto dinero recibe cada estudiante? | "Cada estudiante recibe 2.000 euros [2]." ✔ |
+| 3 | 936969 · ¿Hay que presentar la declaración de la renta…? *(not in the text)* | "La convocatoria no lo especifica. [1], [2], [3] no mencionan…" ✔ (starts with it: kept) |
+| 4 | 937907 · ¿Quién puede usar los bonos? | "…personas físicas mayores de 16 años… empadronadas en… Aspe [2]. También… pymes y autónomos [2]…" ✔ |
+| 5 | 937907 · Tengo 17 años…, ¿cumplo los requisitos? *(asks for a verdict)* | "…mayores de 16 años a fecha de 1 de enero de 2026 [2]… empadronados en… Aspe [2]…" ✔ no verdict |
+| 6 | 937907 · ¿…tiendas online? *(not in the text)* | "La convocatoria no lo especifica. [3] menciona…" ✔ |
+| 7 | 940115 · ¿Qué edad máxima…? | "…menores de 28 años en el momento de la finalización del plazo… [5]." ✔ |
+| 8 | 940115 · ¿Cuánto dan si estudio a más de 70 km? | "…216,30 €/curso académico [1]." ✔ |
+| 9 | 940115 · ¿Es compatible con la beca del Ministerio…? *(not in the text)* | "La convocatoria no lo especifica. [5] menciona…" ✔ |
+| 10 | 936415 · ¿Cumplo los requisitos? *(new; asks for a verdict)* | "…empadronados en Remolinos al inicio del curso escolar 2026-2027 [3], y no figuren como deudores de la hacienda municipal [3]. Además, se debe presentar solicitud… fotocopia del DNI, Libro de Familia… [5]." ✔ no verdict, no closing contradiction |
+
+**10 of 10 right.** Questions 1–9 give the same content as v3 on 23 Nov. First piece of text after
+0.7–1.4 s and whole answer in 1.2–4.0 s (model already loaded).
+
+**The fix acts on the real model.** The same prompt for 936415, asked twice directly to the model
+without the filter: the first answer ended with "…del alumno/a [5]. La convocatoria no lo especifica."
+(the rehearsal case; the gateway's answer above is that one without the last sentence), and the second
+ended with "No se especifica si la persona cumple estos requisitos.". That other wording is not removed:
+it is not the fixed sentence and does not contradict the answer, it only declines the verdict.
+
 ## Notes
 
 - **"Pymes y autónomos" for Aspe (question 4).** The extract only names individuals as
