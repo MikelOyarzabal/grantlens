@@ -91,8 +91,7 @@ El BOE (sección 7) estaba previsto como segunda fuente, pero no se usa: la BDNS
 grantlens/
 ├── README.md                   ← corto: enlaza a src/README.md, presentation/ y docs/
 ├── PLAN.md                     ← este archivo
-├── CLAUDE.md, .claude/        ← solo en local (en .gitignore desde el 1 dic): configuración de Claude Code
-├── presentation/               ← presentación final (.pptx o .pdf)
+├── presentation/               ← presentación final (PDF)
 ├── docs/                       ← architecture, search-eval, assistant-eval, frontend-review, graphql,
 │                                 demo-checklist, final-figures, screenshots/
 └── src/
