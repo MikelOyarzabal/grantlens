@@ -1,26 +1,26 @@
 # Final figures
 
-Figures for the final presentation, each with where it comes from. **Data snapshot: 1 Dec 2026**, while
-a catch-up load from the BDNS was running (it adds and updates grants, so the totals can grow a little).
-Before the demo, repeat the data queries of the last section after the final export of 12 Dec (task 4.4b).
+Figures for the final presentation, each with where it comes from. **Data snapshot: 9 Dec 2026**, after
+that day's BDNS load (`ok`: 124 new grants, 310 updated) and the final export of the demo data (task 4.4b).
+The previous snapshot (1 Dec) is given in brackets where it changed.
 
 ## Data
 
 | Figure | Value | Source |
 | --- | --- | --- |
-| Grants in grants-db | **2,371** (competitive calls only), first loaded between 14 Oct and 1 Dec 2026 | SQL, 1 Dec |
-| By status (today) | 703 open, 419 closed, 1,246 without a deadline date, 3 cancelled | SQL, `status` calculated at read time |
-| Text that was embedded | 1,086 official extract, 1,210 PDF text, 75 only the structured fields | `text_source` |
-| AI summaries | **2,008 stored**, 5 rejected by the amount/date check (`needs_review`), 283 pending (written at most 50 per load) | SQL, 1 Dec |
-| Vectors in Qdrant | **19,645** fragments (768 dimensions, cosine) | `count('grant_chunks')` |
-| Near-identical grants grouped | 13 groups, 36 grants (task 4.6 + migration 010) | SQL on `variant_key` |
+| Grants in grants-db | **2,563** (competitive calls only; 2,371 on 1 Dec), first loaded between 14 Oct and 9 Dec 2026 | SQL, 9 Dec |
+| By status (9 Dec) | 704 open, 521 closed, 1,335 without a deadline date, 3 cancelled | SQL, `status` calculated at read time |
+| Text that was embedded | 1,189 official extract, 1,291 PDF text, 83 only the structured fields | `text_source` |
+| AI summaries | **2,137 stored** (2,008 on 1 Dec), 5 rejected by the amount/date check (`needs_review`), 338 pending (written at most 50 per load) | SQL, 9 Dec |
+| Vectors in Qdrant | **21,243** fragments (19,645 on 1 Dec; 768 dimensions, cosine) | `count('grant_chunks')` |
+| Near-identical grants grouped | 19 groups, 50 grants (13 and 36 on 1 Dec; task 4.6 + migration 010) | SQL on `variant_key` |
 | First real 30-day load (15 Nov) | 6,904 entries in the BDNS list → 1,616 competitive calls, 0 failures, 63 min | PLAN.md, task 1.5 |
 | Calls left out | about 5 of every 6 calls in the BDNS are direct grants to a named entity | docs/architecture.md |
-| Demo data | 400 grants, 321 with a summary, 1.05 MB; loads and re-embeds in about 3 min on a CPU | task 4.4a |
+| Demo data (final export, 9 Dec) | 400 grants open on 15 Dec or without a deadline date, 352 with a summary, 1.17 MB, the six grants of the demo script included; loads and re-embeds in about 3 min on a CPU | task 4.4b |
 
 ## Tests
 
-**597 automated tests, all passing on 3 Dec 2026** (after moving the code to `src/`, the changes to run without a GPU and the assistant fix of 3 Dec).
+**600 automated tests, all passing** (597 on 3 Dec 2026, after moving the code to `src/`, the changes to run without a GPU and the assistant fix; +3 in the worker on 9 Dec for the demo export).
 
 | Part | Framework | Tests |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Before the demo, repeat the data queries of the last section after the final exp
 | Gateway | Vitest + `fastify.inject()` | 49 |
 | users-service | Vitest + `fastify.inject()` | 79 |
 | search-service | pytest | 138 |
-| ingestion-worker (also `common/` and the LLM adapter) | pytest | 185 |
+| ingestion-worker (also `common/` and the LLM adapter) | pytest | 188 |
 
 Also: `tsc` without errors, `ruff check` and `ruff format --check` clean, **0 axe-core violations** (WCAG 2.2 A/AA
 and best practices) in jsdom and in Chrome, contrast included (docs/frontend-review.md).
@@ -84,7 +84,7 @@ Re-run of 3 Dec: first piece of text after 0.7–1.4 s, whole answer in 1.2–4.
 
 | What | Time | Conditions |
 | --- | --- | --- |
-| Search (`/grants/search`) | **0.04–0.1 s** (0.1–0.2 s in task 1.6) | CPU embeddings, about 2,000 grants |
+| Search (`/grants/search`) | **0.038 s on average** through the gateway (0.034–0.044 s; 0.04–0.1 s before, 0.1–0.2 s in task 1.6) | 9 Dec: the 10 queries of `search_eval.py` 3 times each after one warm-up round, CPU embeddings, 2,563 grants |
 | Recommendations ("Convocatorias para ti") | 0.1–0.3 s | 13 interests, through the gateway |
 | AI summary | **3.9 s per grant** on average in the full run (first measurements: 2.3–5.1 s each) | `qwen3:8b` Q4_K_M, RTX 4060 Laptop, 100 % GPU, 6.0 GB VRAM, about 47 tokens/s |
 | AI summary with Gemini (one real call, 1 Dec) | **1.6 s** (2,916 input tokens, 181 output); correct and it passed the amount/date check | `gemini-3.5-flash-lite`, Gemini API with the author's own free key, grant 944815 |

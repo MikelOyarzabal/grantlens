@@ -5,9 +5,10 @@ For the rehearsal on 12–13 Dec 2026 and the demo itself. Commands are for Powe
 
 ## Before the rehearsal (12 Dec)
 
-- [ ] **Final export of the demo data (task 4.4b)**, after a successful load that day:
-      `docker compose exec ingestion-worker python -m worker.demo_data --export --on 2026-12-15`,
-      then commit `src/demo/grants.json.gz`.
+- **Final export of the demo data (task 4.4b)**: done on 9 Dec, after that day's load, with the six
+      grants of the script inside. If it is repeated
+      (`docker compose exec ingestion-worker python -m worker.demo_data --export --on 2026-12-15`),
+      check them again and commit `src/demo/grants.json.gz`.
 - [ ] Check the queries and questions below again on that day's data, and replace any that no
       longer give a good result (calls close, and new ones arrive). Every grant shown in the demo must
       be open that day **and** on 15 Dec, according to its date, its deadline text and its AI summary
@@ -80,8 +81,8 @@ out first or second for its query in the app.
 | ayudas a la contratación de jóvenes | 1st: 941284, hiring young people (Cámara de Comercio; "Plazo sin fecha" in the card, 31 Dec in its text and summary); 2nd: 944167, the same in Madrid | 31 Dec / 18 Dec 2026 |
 | xqzwv plutonio marciano | "No hay resultados claros" and "Ver resultados aproximados" (task 4.2) | — |
 
-With the demo data (Plan B), check these grants are in the export of 12 Dec: on 3 Dec, 941284 and
-944167 were not in `demo/grants.json.gz`.
+The export of 9 Dec (Plan B) has all six grants of this table: these searches are now among the demo
+queries of the export (`SCRIPT_QUERIES` in `worker/demo_data.py`), so their best results always go in.
 
 Avoid in the demo:
 
@@ -120,7 +121,7 @@ GraphiQL with the query run), the alert already created with its new matches, an
 | 7 | 2:45–3:15 (30 s) | Mis ayudas: the two saved grants and their deadlines, the status of one, and the new matches of the alert (checked every 15 minutes) |
 | 8 | 3:15–3:25 (10 s) | Tab `/api/docs`: one spec for both services, the lock on protected routes |
 | 9 | 3:25–3:35 (10 s) | Tab GraphiQL: the query already run, the same data as REST, read only |
-| 10 | 3:35–4:00 (25 s) | Quality: 597 automated tests, search P@5 75 %, assistant 10 of 10, 0 axe violations (the slide with the final figures) |
+| 10 | 3:35–4:00 (25 s) | Quality: 600 automated tests, search P@5 75 %, assistant 10 of 10, 0 axe violations (the slide with the final figures) |
 
 **If time is short, drop in this order:** 9 GraphiQL (10 s), 6 "xqzwv" (15 s), 2 "Convocatorias para ti"
 (15 s), 8 Swagger (10 s); in step 7, show only the alert. The core that always stays: search, detail,

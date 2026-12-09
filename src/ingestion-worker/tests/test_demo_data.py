@@ -129,3 +129,36 @@ def test_demo_queries_include_the_search_of_every_interest():
         assert all(q in DEMO_QUERIES for q in interest.by_beneficiary.values())
         assert interest.young is None or interest.young in DEMO_QUERIES
     assert len(DEMO_QUERIES) == len(set(DEMO_QUERIES))
+
+
+def test_demo_queries_start_with_the_searches_of_the_demo_script():
+    from worker.demo_data import DEMO_QUERIES, SCRIPT_QUERIES
+
+    assert len(SCRIPT_QUERIES) == 5
+    assert DEMO_QUERIES[: len(SCRIPT_QUERIES)] == SCRIPT_QUERIES  # their grants come first in the export
+
+
+class RowsConn:
+    """Answers the two queries of choose(): the available codes, then the rest in SQL order."""
+
+    def __init__(self, available, ordered):
+        self.results = [[(c,) for c in available], [(c,) for c in ordered]]
+        self.sql: list[str] = []
+
+    def execute(self, sql, params=None):
+        self.sql.append(sql)
+        rows = self.results.pop(0)
+        return type("Result", (), {"fetchall": lambda self: rows})()
+
+
+def test_choose_keeps_the_query_matches_first_then_fills_up_to_the_limit():
+    conn = RowsConn(available=["1", "2", "3", "4"], ordered=["4", "2", "3", "1"])
+    assert demo_data.choose(conn, ["9", "2"], date(2026, 12, 15), limit=3) == ["2", "4", "3"]  # 9: not available
+
+
+def test_choose_puts_grants_without_a_summary_last():
+    conn = RowsConn(available=[], ordered=[])
+    demo_data.choose(conn, [], date(2026, 12, 15), limit=10)
+    # Without IS TRUE, NULL (no summary yet) sorts first with DESC in PostgreSQL
+    assert "(ai_summary_status = 'ok') IS TRUE DESC" in conn.sql[1]
+    assert "(text_source IN ('extract', 'pdf')) IS TRUE DESC" in conn.sql[1]

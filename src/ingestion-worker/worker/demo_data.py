@@ -46,9 +46,20 @@ DEFAULT_LIMIT = 400
 PER_QUERY = 10
 FORMAT_VERSION = 1
 
-# The queries of the demo: the home-page examples, the test queries of docs/search-eval.md and,
-# for "Convocatorias para ti", the search of every interest of the profile with its variants.
+# The searches of the demo script (docs/demo-checklist.md): their grants must be in the export.
+SCRIPT_QUERIES = [
+    "ayudas al emprendimiento juvenil en Andalucía",
+    "ayudas para el material escolar de mis hijos y por tener un bebé",
+    "ayudas para bandas de música, corales y grupos de baile tradicional gallego",
+    "ayudas de vivienda para jóvenes en Soria",
+    "ayudas a la contratación de jóvenes",
+]
+
+# The queries of the demo: the searches of the script, the home-page examples, the test queries of
+# docs/search-eval.md and, for "Convocatorias para ti", the search of every interest of the profile
+# with its variants.
 DEMO_QUERIES = [
+    *SCRIPT_QUERIES,
     "Soy estudiante de máster y quiero irme de Erasmus",
     "Quiero montar mi propio negocio",
     "Ayudas al alquiler de vivienda para jóvenes",
@@ -104,14 +115,17 @@ def query_matches(qdrant: QdrantClient, embedder: Embedder, on: date, per_query:
 
 
 def choose(conn: psycopg.Connection, preferred: list[str], on: date, limit: int) -> list[str]:
-    """The demo queries' grants first, then the others with a text and a summary."""
+    """The demo queries' grants first, then the others with a text and a summary.
+
+    IS TRUE in the ORDER BY: a NULL comparison (no summary yet) would otherwise sort first with DESC.
+    """
     available = {
         row[0] for row in conn.execute(f"SELECT bdns_code FROM grants WHERE {AVAILABLE}", {"on": on}).fetchall()
     }
     chosen = [code for code in preferred if code in available][:limit]
     rest = conn.execute(
         f"""SELECT bdns_code FROM grants WHERE {AVAILABLE}
-            ORDER BY (text_source IN ('extract', 'pdf')) DESC, (ai_summary_status = 'ok') DESC,
+            ORDER BY (text_source IN ('extract', 'pdf')) IS TRUE DESC, (ai_summary_status = 'ok') IS TRUE DESC,
                      deadline NULLS LAST, bdns_code""",
         {"on": on},
     ).fetchall()
