@@ -28,7 +28,10 @@ export async function authenticate(request) {
 
 // Headers sent to a backend service. The client's own X-User-Id is always dropped, so
 // nobody can pretend to be another user; on protected routes it is set from the token.
+// `Expect: 100-continue` (sent by Windows PowerShell 5.1 on every POST with a body) is
+// answered by the gateway's own HTTP server, and undici refuses to forward it: kept, it
+// turned every such request into a 503.
 export function headersForService(request, headers) {
-  const { 'x-user-id': _clientUserId, authorization: _token, ...rest } = headers;
+  const { 'x-user-id': _clientUserId, authorization: _token, expect: _expect, ...rest } = headers;
   return request.userId ? { ...rest, 'x-user-id': request.userId } : rest;
 }

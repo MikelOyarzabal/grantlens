@@ -249,7 +249,15 @@ def main() -> None:
             return
         # Never at the same time as an ingestion run (same advisory lock)
         if not conn.execute("SELECT pg_try_advisory_lock(%s)", (runs.INGEST_LOCK_ID,)).fetchone()[0]:
-            raise SystemExit("An ingestion run is in progress: try again when it finishes")
+            # On a fresh install the worker starts its first BDNS load (2-3 h) as soon as it
+            # starts, so say how to load the demo data now instead of waiting for it.
+            raise SystemExit(
+                "An ingestion run is in progress (on a fresh install, the worker's first load "
+                "from the BDNS, 2-3 hours). To load the demo data now, from src/:\n"
+                "  docker compose stop ingestion-worker\n"
+                "  docker compose run --rm ingestion-worker python -m worker.demo_data --load\n"
+                "  docker compose start ingestion-worker"
+            )
         try:
             load(conn, qdrant, embedder, args.file)
         finally:

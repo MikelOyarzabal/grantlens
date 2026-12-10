@@ -215,13 +215,21 @@ docker compose exec ingestion-worker python -m worker.main --once
 
 ### Demo data: start in minutes, without the BDNS
 
-The repository includes a snapshot of 400 grants ([demo/](demo/README.md)) with their official texts and AI summaries. Loading it skips the 2–3 hour first load, and works without the BDNS and without an LLM:
+The repository includes a snapshot of 400 grants ([demo/](demo/README.md)) with their official texts and AI summaries. Loading it skips the 2–3 hour first load, and works without the BDNS and without an LLM.
+
+On a fresh install the worker starts its first BDNS load as soon as it starts, and the demo data cannot be loaded while a load is running (`An ingestion run is in progress`). So stop the worker, load the demo data in a one-off container, and start the worker again:
 
 ```powershell
-docker compose exec ingestion-worker python -m worker.demo_data --load
+docker compose stop ingestion-worker
+```
+```powershell
+docker compose run --rm ingestion-worker python -m worker.demo_data --load
+```
+```powershell
+docker compose start ingestion-worker
 ```
 
-It embeds the grants into Qdrant again, which takes about 3 minutes on a CPU; search works when it finishes. `/api/health` keeps `last_ingest_ok_at` empty (it only counts real BDNS loads), so the worker still tries a normal load in the background: if the BDNS answers, it adds the newest calls; if not, it retries every hour and the demo data stays as it is.
+The second command embeds the grants into Qdrant again, which takes about 3 minutes on a CPU (the first time it also downloads the embedding model, if search-service has not done so yet); search works when it finishes. Stopping the worker interrupts its first load, which is safe: the grants it had already saved stay, and when the worker starts again it marks that load as interrupted and starts a new one in the background. `/api/health` keeps `last_ingest_ok_at` empty (it only counts real BDNS loads) until such a load finishes: if the BDNS answers, it adds the newest calls; if not, it retries every hour and the demo data stays as it is.
 
 > **`degraded` after loading the demo data is normal.** Until the first real load from the BDNS finishes, `/api/health` answers HTTP 200 with `"status": "degraded"`, `"last_ingest_ok_at": null` and the warning `"No hay ninguna carga de datos correcta todavía"`. Every service is `ok` and the whole app works (search, detail, summaries, login, saved grants, alerts, APIs): `degraded` only says that the data has not come from a real BDNS load yet. It turns to `ok` by itself when the worker's first load finishes (2–3 hours for the first 30 days), or never if the BDNS cannot be reached, which is fine for a demo. Only `error` (HTTP 503) means a service is down.
 
@@ -241,7 +249,7 @@ $login = Invoke-RestMethod -Method Post http://localhost:8080/api/auth/register 
 Invoke-RestMethod http://localhost:8080/api/me -Headers @{ Authorization = "Bearer $($login.token)" }
 ```
 
-**GraphQL (read only).** <http://localhost:8080/graphiql/> opens GraphiQL with an example query: press Ctrl+Enter to run it, and open the documentation explorer to see the schema (`searchGrants` and `grant`). The endpoint is `POST /api/graphql`. Schema, examples and limits: [docs/graphql.md](../docs/graphql.md).
+**GraphQL (read only).** <http://localhost:8080/graphiql/> opens GraphiQL with two example queries: press Ctrl+Enter (or the run button) and choose `Search` or `Detail`, and open the documentation explorer to see the schema (`searchGrants` and `grant`). The endpoint is `POST /api/graphql`. Schema, examples and limits: [docs/graphql.md](../docs/graphql.md).
 
 ```powershell
 $body = @{ query = '{ searchGrants(q: "ayudas para el comedor escolar", limit: 3) { results { bdnsCode title score } } }' } | ConvertTo-Json
@@ -302,17 +310,14 @@ Ollama needs an NVIDIA GPU to be fast. Without one there are two simple options;
 | | **A. `none` + demo data (recommended)** | B. `gemini` with your own key |
 | --- | --- | --- |
 | Needs | Nothing: no GPU, no account, no key | A free Gemini API key from Google AI Studio |
-| AI summaries | The ones already in the demo data are shown (321 of 400 grants); no new ones are written | Shown, and the nightly loads write new ones with Gemini |
+| AI summaries | The ones already in the demo data are shown (352 of 400 grants); no new ones are written | Shown, and the nightly loads write new ones with Gemini |
 | Assistant "¿Cumplo los requisitos?" | Not available: the panel says so clearly ("El asistente no está activado en esta instalación…"), no error | Works |
 | Everything else (search, filters, detail, login, saved grants, alerts, recommendations, REST, GraphQL) | Works the same | Works the same |
 
-**A. `none` with the demo data.** `LLM_PROVIDER=none` is already the value in `.env.example`, so a copied `.env` needs no change. Start and load the demo data (about 3 minutes):
+**A. `none` with the demo data.** `LLM_PROVIDER=none` is already the value in `.env.example`, so a copied `.env` needs no change. Start, then load the demo data with the three commands of [Demo data](#demo-data-start-in-minutes-without-the-bdns) (about 3 minutes):
 
 ```powershell
 docker compose up -d --build
-```
-```powershell
-docker compose exec ingestion-worker python -m worker.demo_data --load
 ```
 
 Do not start the `ollama` profile. `/api/health` says `degraded` until a real BDNS load finishes (the worker starts one on its own in the background): everything works meanwhile.
@@ -480,7 +485,7 @@ Open <http://localhost:5173>. Vite reloads the page on every change and forwards
 
 ## Tests
 
-600 automated tests (client 146, gateway 49, users-service 79, search-service 138, ingestion-worker 188). The Node tests use `fastify.inject()` (no server, no network) and the Python tests use FastAPI's `TestClient`, an in-memory Qdrant and real BDNS responses saved as fixtures. None needs Docker running.
+602 automated tests (client 146, gateway 51, users-service 79, search-service 138, ingestion-worker 188). The Node tests use `fastify.inject()` (no server, no network) and the Python tests use FastAPI's `TestClient`, an in-memory Qdrant and real BDNS responses saved as fixtures. None needs Docker running.
 
 | Part | Framework | Command (from `src/`) |
 | --- | --- | --- |
@@ -529,6 +534,7 @@ The BOE open-data API was considered as a second source (optional task 3.4) but 
 | `/api/health` says a service is `unreachable`, or the app says "El servicio no está disponible" | It may still be starting (search-service loads its model first, about 30 s). Check `docker compose ps` and `docker compose logs <service>`. Start the whole stack, not one service on its own: `docker compose restart search-service` with the rest stopped makes it restart in a loop, because it cannot find grants-db. |
 | The search returns nothing | The first data load has not reached its embedding step yet (see [What happens the first time](#what-happens-the-first-time)), or load the [demo data](#demo-data-start-in-minutes-without-the-bdns). |
 | The BDNS does not answer (before a demo) | Load the [demo data](#demo-data-start-in-minutes-without-the-bdns): everything works without it. |
+| `worker.demo_data --load` says `An ingestion run is in progress` | The worker is loading from the BDNS (on a fresh install, its first load, 2–3 hours). Stop it, load with `docker compose run --rm`, and start it again: the three commands in [Demo data](#demo-data-start-in-minutes-without-the-bdns). |
 | `/api/health` says `degraded` right after loading the demo data | Normal: there has been no real BDNS load yet, and everything works. See the note in [Demo data](#demo-data-start-in-minutes-without-the-bdns). |
 | `last_ingest_ok_at` is old or `null` | The worker starts a catch-up load on its own within 15 minutes, or within an hour if the last load failed (for example, the BDNS was down). To start one now: `docker compose exec ingestion-worker python -m worker.main --once`. While the computer sleeps, Docker's virtual machine sleeps too and the 3:00 load waits. |
 | Port 8080 is in use | Set `GATEWAY_PORT` in `.env` to another port. |

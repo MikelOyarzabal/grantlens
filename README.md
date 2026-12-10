@@ -17,6 +17,12 @@ Quick start, with Docker (details, requirements and the options without a GPU or
 cd src; Copy-Item .env.example .env; docker compose up -d --build
 ```
 
+A fresh install has no grants yet: the worker's first load from the BDNS takes 2–3 hours. To try it in minutes, load the demo data (400 grants with their AI summaries, about 3 minutes; why the worker is stopped meanwhile: [src/README.md](src/README.md#demo-data-start-in-minutes-without-the-bdns)):
+
+```powershell
+docker compose stop ingestion-worker; docker compose run --rm ingestion-worker python -m worker.demo_data --load; docker compose start ingestion-worker
+```
+
 Then open <http://localhost:8080> (client), <http://localhost:8080/api/docs> (REST API) and <http://localhost:8080/graphiql/> (GraphQL).
 
 > The AI summaries and answers are orientation, not legal advice. Grant data from the Base de Datos Nacional de Subvenciones.

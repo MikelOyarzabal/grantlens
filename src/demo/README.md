@@ -11,11 +11,22 @@ the BDNS and without an LLM. The vectors are not included: loading it embeds the
 grants, 352 with an AI summary, 1.17 MB. It includes the six grants of the demo script (937990,
 940178, 939412, 938979, 941284 and 944167).
 
-From the `src/` folder, with the stack running:
+From the `src/` folder, with the stack running. The worker is stopped first because the demo data
+cannot be loaded while it is loading from the BDNS, which it does as soon as it starts on a fresh
+install (its first load takes 2–3 hours); started again, it goes on in the background:
 
 ```powershell
-docker compose exec ingestion-worker python -m worker.demo_data --load
+docker compose stop ingestion-worker
 ```
+```powershell
+docker compose run --rm ingestion-worker python -m worker.demo_data --load
+```
+```powershell
+docker compose start ingestion-worker
+```
+
+(When no load is running, `docker compose exec ingestion-worker python -m worker.demo_data --load`
+also works.)
 
 To write it again from the current grants-db (then check that the grants of the demo script are still in it):
 

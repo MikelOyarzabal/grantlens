@@ -18,6 +18,13 @@ async function fakeService(name, spec) {
   app.get('/auth/conflict', async (_, reply) =>
     reply.status(409).send({ error: { code: 'EMAIL_TAKEN', message: 'taken' } }),
   );
+  // Like FastAPI: JSON without a charset in its Content-Type.
+  // (written raw: Fastify itself would add the charset).
+  app.get('/grants/no-charset', (_, reply) => {
+    reply.hijack();
+    reply.raw.writeHead(200, { 'content-type': 'application/json' });
+    reply.raw.end(JSON.stringify({ title: 'Creación' }));
+  });
   app.all('/*', async (request) => {
     const call = { service: name, method: request.method, url: request.url, headers: request.headers, body: request.body };
     calls.push(call);
@@ -113,6 +120,25 @@ describe('public routes', () => {
     const app = await gateway();
     const res = await app.inject({ method: 'GET', url: '/api/grants/search?q=x', headers: { 'x-user-id': ANE } });
     expect(res.json().received.headers['x-user-id']).toBeUndefined();
+  });
+
+  it('forwards a POST with Expect: 100-continue (Windows PowerShell 5.1) instead of a 503', async () => {
+    const app = await gateway();
+    const res = await app.inject({
+      method: 'POST', url: '/api/auth/login', payload: { email: 'a@b.es', password: 'x' }, headers: { expect: '100-continue' },
+    }); // prettier-ignore
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().received).toMatchObject({ url: '/auth/login', body: { email: 'a@b.es', password: 'x' } });
+    expect(res.json().received.headers.expect).toBeUndefined();
+  });
+
+  it('adds charset=utf-8 to JSON that a service sends without it', async () => {
+    const app = await gateway();
+    const res = await app.inject({ method: 'GET', url: '/api/grants/no-charset' });
+
+    expect(res.headers['content-type']).toBe('application/json; charset=utf-8');
+    expect(res.json()).toEqual({ title: 'Creación' });
   });
 
   it("passes the service's errors through unchanged", async () => {

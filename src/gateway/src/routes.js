@@ -38,7 +38,18 @@ export default async function proxyRoutes(app, { services, rateLimits = {} }) {
         service: route.service,
         ...(route.rateLimit ? { rateLimit: rateLimits[route.rateLimit] } : {}),
       },
-      replyOptions: { rewriteRequestHeaders: headersForService },
+      replyOptions: { rewriteRequestHeaders: headersForService, rewriteHeaders: headersForClient },
     });
   }
+}
+
+// Headers of a service's response, sent back to the client. FastAPI answers JSON as
+// `application/json` without a charset, and Windows PowerShell 5.1 (Invoke-RestMethod) then
+// reads it as Latin-1 and mangles every accent; JSON is always UTF-8, so say so.
+export function headersForClient(headers) {
+  const type = headers['content-type'];
+  if (typeof type === 'string' && type.trim().toLowerCase() === 'application/json') {
+    return { ...headers, 'content-type': 'application/json; charset=utf-8' };
+  }
+  return headers;
 }

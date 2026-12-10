@@ -16,7 +16,7 @@ For the rehearsal on 12–13 Dec 2026 and the demo itself. Commands are for Powe
       "Plazo sin fecha" and may already be closed.
 - [ ] **Rehearse from a clean clone** in another folder, following only `src/README.md`: `git clone`, `cd grantlens/src`,
       `Copy-Item .env.example .env`, a new `JWT_SECRET`, `LLM_PROVIDER=ollama` (the example has `none`), `docker compose --profile ollama up -d --build`,
-      the demo data (`worker.demo_data --load`) and `ollama pull qwen3:8b` if the model volume is new.
+      the demo data (`worker.demo_data --load`, with the worker stopped: src/README.md, "Demo data") and `ollama pull qwen3:8b` if the model volume is new.
       Note how long each step takes and fix the README where it is unclear.
 - [ ] Time the whole demo: it should fit the slot with a margin of a few minutes.
 
@@ -121,7 +121,7 @@ GraphiQL with the query run), the alert already created with its new matches, an
 | 7 | 2:45–3:15 (30 s) | Mis ayudas: the two saved grants and their deadlines, the status of one, and the new matches of the alert (checked every 15 minutes) |
 | 8 | 3:15–3:25 (10 s) | Tab `/api/docs`: one spec for both services, the lock on protected routes |
 | 9 | 3:25–3:35 (10 s) | Tab GraphiQL: the query already run, the same data as REST, read only |
-| 10 | 3:35–4:00 (25 s) | Quality: 600 automated tests, search P@5 75 %, assistant 10 of 10, 0 axe violations (the slide with the final figures) |
+| 10 | 3:35–4:00 (25 s) | Quality: 602 automated tests, search P@5 75 %, assistant 10 of 10, 0 axe violations (the slide with the final figures) |
 
 **If time is short, drop in this order:** 9 GraphiQL (10 s), 6 "xqzwv" (15 s), 2 "Convocatorias para ti"
 (15 s), 8 Swagger (10 s); in step 7, show only the alert. The core that always stays: search, detail,
@@ -131,7 +131,7 @@ assistant.
 
 | What fails | What to do |
 | --- | --- |
-| The BDNS does not answer, or the data is old | `docker compose exec ingestion-worker python -m worker.demo_data --load` (about 3 min). Everything else works the same |
+| The BDNS does not answer, or the data is old | `docker compose stop ingestion-worker`, `docker compose run --rm ingestion-worker python -m worker.demo_data --load` (about 3 min), `docker compose start ingestion-worker`: with the worker running, the load is refused if a BDNS load is in progress. Everything else works the same |
 | Ollama or the GPU fails | Summaries are already stored and still show. For the assistant, show the backup video, or switch to `LLM_PROVIDER=gemini` with a key in `.env` (`LLM_MODEL` can stay as it is: `qwen3:8b` is ignored for Gemini) and `docker compose up -d search-service` (prepare and test the key beforehand; Gemini answered a real summary in 1.6 s on 1 Dec) |
 | Docker does not start, or the laptop fails | Play the backup video |
 | The network of the room blocks something | Nothing in the demo needs the network once the stack is up and the models are downloaded |

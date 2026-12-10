@@ -20,12 +20,12 @@ The previous snapshot (1 Dec) is given in brackets where it changed.
 
 ## Tests
 
-**600 automated tests, all passing** (597 on 3 Dec 2026, after moving the code to `src/`, the changes to run without a GPU and the assistant fix; +3 in the worker on 9 Dec for the demo export).
+**602 automated tests, all passing** (597 on 3 Dec 2026, after moving the code to `src/`, the changes to run without a GPU and the assistant fix; +3 in the worker on 9 Dec for the demo export; +2 in the gateway on 10 Dec, after the test from a clean clone).
 
 | Part | Framework | Tests |
 | --- | --- | --- |
 | Web client (includes the axe-core audit of every view) | Vitest + jsdom | 146 |
-| Gateway | Vitest + `fastify.inject()` | 49 |
+| Gateway | Vitest + `fastify.inject()` | 51 |
 | users-service | Vitest + `fastify.inject()` | 79 |
 | search-service | pytest | 138 |
 | ingestion-worker (also `common/` and the LLM adapter) | pytest | 188 |
