@@ -257,7 +257,9 @@ jsdom does not lay out or paint the page, so contrast (`color-contrast`) is turn
 
 ### In Chrome, with real data
 
-With `npm run dev` (Vite forwards `/api` to the Docker gateway), axe-core is loaded into the page from `/node_modules/axe-core/axe.min.js`, served by Vite (no CDN), and run with every rule, contrast included, on: search (before searching, with results and with the filters open), the detail of 936969 (with its summary and a real answer of the assistant from qwen3:8b), 940328 (cancelled), `/grants/1`, Mis ayudas (one saved grant, one alert and 20 new matches), login and sign-up (empty and with errors) and the 404. **0 violations; 0 texts with contrast "to review"**; between 11 and 119 texts with their contrast checked on each page. The test user was deleted afterwards. The pages added on 29 Nov (Mi perfil and the recommendations) were checked in jsdom and their contrast computed by hand, not with axe in Chrome.
+With `npm run dev` (Vite forwards `/api` to the Docker gateway), axe-core is loaded into the page from `/node_modules/axe-core/axe.min.js`, served by Vite (no CDN), and run with every rule, contrast included, on: search (before searching, with results and with the filters open), the detail of 936969 (with its summary and a real answer of the assistant from qwen3:8b), 940328 (cancelled), `/grants/1`, Mis ayudas (one saved grant, one alert and 20 new matches), login and sign-up (empty and with errors) and the 404. **0 violations; 0 texts with contrast "to review"**; between 11 and 119 texts with their contrast checked on each page. The test user was deleted afterwards.
+
+The pages added on 29 Nov (Mi perfil and the recommendations) were checked in Chrome on 10 Dec with the axe DevTools extension (axe-core 4.13.0, WCAG 2.1 AA rules), on the Docker stack and logged in: the home page with "Convocatorias para ti", the results of "ayudas al emprendimiento juvenil en Andalucía", the detail of 937990, Mi perfil and Mis ayudas. **0 issues on all 5 pages** (0 automatic, 0 from the guided tests, 0 manual).
 
 To repeat it: open `http://localhost:5173`, and in the DevTools console:
 
