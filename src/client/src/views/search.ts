@@ -18,7 +18,7 @@ export const MAX_RESULTS = 50; // the API's limit
 
 const EXAMPLES = [
   'Soy estudiante de máster y quiero irme de Erasmus',
-  'Quiero montar mi propio negocio',
+  'ayudas al emprendimiento juvenil en Andalucía',
   'Ayudas al alquiler de vivienda para jóvenes',
   'Subvenciones para una asociación cultural',
 ];
